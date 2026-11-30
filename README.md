@@ -117,6 +117,8 @@ For examples, see [addRoute](#addroute).
 
 - [setHost](#sethost)
 - [getHost](#gethost)
+- [addHostAlias](#addhostalias)
+- [getHostAliases](#gethostaliases)
 - [setRoutePrefix](#setrouteprefix)
 - [getRoutePrefix](#getrouteprefix)
 - [addFallback](#addfallback)
@@ -196,6 +198,69 @@ Retrieves the hostname for defined routes.
 **Returns:**
 
 - (string)
+
+<hr />
+
+### addHostAlias
+
+**Description:**
+
+Adds host alias(es) for a host, allowing requests to the alias to match the routes
+and redirects defined for the host.
+
+This is useful when the same routes need to be reachable from an internal hostname, 
+such as `127.0.0.1`.
+
+- Aliases must match the request host exactly, including the port, if used 
+  (e.g. `127.0.0.1:8080`)
+- Routes and redirects defined for the alias itself take precedence over those 
+  of the aliased host
+- Internal redirects matched using an alias will redirect to the alias
+- Named routes always use the aliased host
+
+**NOTE:** The request host is sent by the client, so host aliases 
+should not be used to restrict access to routes.
+
+**Parameters:**
+
+- `$aliases` (string|array): e.g. `127.0.0.1` or `127.0.0.1:8080`
+- `$host = null` (string|null): Host to alias. Defaults to the current host.
+
+**Returns:**
+
+- (self)
+
+**Example:**
+
+```
+$router->setHost('api.example.com')
+    ->addHostAlias([
+        '127.0.0.1',
+        '127.0.0.1:8080'
+    ]);
+
+$router->get('/users', function () {
+
+    // Destination for api.example.com/users, 127.0.0.1/users and 127.0.0.1:8080/users
+
+});
+```
+
+<hr />
+
+### getHostAliases
+
+**Description:**
+
+Returns array of defined host aliases, keyed by alias, with the aliased host as the value.
+
+**Parameters:**
+
+- None
+
+**Returns:**
+
+- (array)
 
 <hr />
 
