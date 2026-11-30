@@ -64,6 +64,29 @@ class Router
 
     protected array $fallbacks = [];
 
+    private bool $routes_sorted = true;
+
+    private bool $redirects_sorted = true;
+
+    private bool $fallbacks_sorted = true;
+
+    /**
+     * Cached named route index (null when it needs to be rebuilt).
+     */
+    private ?array $named_index = null;
+
+    /**
+     * Cached named route URLs, by parameter hash.
+     */
+    private array $named_urls = [];
+
+    protected function _routesChanged(): void
+    {
+        $this->routes_sorted = false;
+        $this->named_index = null;
+        $this->named_urls = [];
+    }
+
     /**
      * Ensures consistent path syntax
      *
@@ -193,6 +216,8 @@ class Router
                 'params' => $params
             ];
 
+            $this->fallbacks_sorted = false;
+
         }
 
         return $this;
@@ -208,7 +233,10 @@ class Router
     public function getFallbacks(): array
     {
 
-        ksort($this->fallbacks);
+        if (!$this->fallbacks_sorted) {
+            ksort($this->fallbacks);
+            $this->fallbacks_sorted = true;
+        }
 
         return $this->fallbacks;
 
@@ -228,18 +256,22 @@ class Router
     public function addRedirect(array|string $methods, string $path, string $destination, int $status = 302): self
     {
 
+        if (!filter_var($destination, FILTER_VALIDATE_URL)) { // If an internal redirect
+
+            $destination = Request::getRequest(Request::PART_PROTOCOL) . $this->getHost() . $this->getRoutePrefix() . $this->_sanitizePath($destination);
+
+        }
+
+        $full_path = $this->getRoutePrefix() . $this->_sanitizePath($path);
+
         foreach ((array)$methods as $method) {
 
-            if (!filter_var($destination, FILTER_VALIDATE_URL)) { // If an internal redirect
-
-                $destination = Request::getRequest(Request::PART_PROTOCOL) . $this->getHost() . $this->getRoutePrefix() . $this->_sanitizePath($destination);
-
-            }
-
-            $this->redirects[$this->_validateMethod($method)][$this->getHost()][$this->getRoutePrefix() . $this->_sanitizePath($path)] = [
+            $this->redirects[$this->_validateMethod($method)][$this->getHost()][$full_path] = [
                 'destination' => $destination,
                 'status' => $status
             ];
+
+            $this->redirects_sorted = false;
 
         }
 
@@ -256,7 +288,10 @@ class Router
     public function getRedirects(): array
     {
 
-        ksort($this->redirects);
+        if (!$this->redirects_sorted) {
+            ksort($this->redirects);
+            $this->redirects_sorted = true;
+        }
 
         return $this->redirects;
 
@@ -297,6 +332,8 @@ class Router
             }
 
             $this->routes[$this->_validateMethod($method)][$this->getHost()][$this->getRoutePrefix() . $this->_sanitizePath($path)] = $route;
+
+            $this->_routesChanged();
 
         }
 
@@ -473,7 +510,10 @@ class Router
     public function getRoutes(): array
     {
 
-        ksort($this->routes);
+        if (!$this->routes_sorted) {
+            ksort($this->routes);
+            $this->routes_sorted = true;
+        }
 
         return $this->routes;
 
@@ -499,6 +539,8 @@ class Router
 
         $this->routes['named_routes'][$this->getHost()][$this->getRoutePrefix() . $this->_sanitizePath($path)]['name'] = $name;
 
+        $this->_routesChanged();
+
         return $this;
 
     }
@@ -511,6 +553,10 @@ class Router
 
     protected function _getAllNamedRoutes(): array
     {
+
+        if (null !== $this->named_index) {
+            return $this->named_index;
+        }
 
         $names = [];
 
@@ -536,16 +582,11 @@ class Router
 
         ksort($names);
 
+        $this->named_index = $names;
+
         return $names;
 
     }
-
-    /**
-     * Named routes with wildcards replaced.
-     *
-     * @var array
-     */
-    private static array $named_routes = [];
 
     /**
      * Returns array of named routes.
@@ -559,20 +600,15 @@ class Router
     public function getNamedRoutes(array $params = []): array
     {
 
-        /*
-         * Return named routes based on the parameters passed.
-         */
+        $params = array_merge($this->getResolvedParameters(), $params);
 
-        $params_hash = md5(json_encode($params));
+        $params_hash = md5(serialize($params));
 
-        if (isset(self::$named_routes[$params_hash])) {
-            return self::$named_routes[$params_hash];
+        if (isset($this->named_urls[$params_hash])) {
+            return $this->named_urls[$params_hash];
         }
 
         $return = [];
-
-        $params = array_merge($this->getResolvedParameters(), $params);
-
         foreach ($this->_getAllNamedRoutes() as $name => $route) {
 
             /*
@@ -606,9 +642,9 @@ class Router
 
         }
 
-        self::$named_routes[$params_hash] = $return;
+        $this->named_urls[$params_hash] = $return;
 
-        return self::$named_routes[$params_hash];
+        return $return;
 
     }
 
@@ -1088,9 +1124,9 @@ class Router
     protected function _getMatchingRoute(array $routes, array $this_request): array
     {
 
-        $routes = Arr::only($routes, [ // Keep only keys for valid request methods
-            self::METHOD_ANY,
-            Arr::get($this_request, 'method', '')
+        $routes = array_intersect_key($routes, [
+            self::METHOD_ANY => true,
+            ($this_request['method'] ?? '') => true
         ]);
 
         if (empty($routes)) { // No valid destinations exist with this request method
@@ -1113,13 +1149,11 @@ class Router
 
         foreach ($routes as $hosts_arr) { // For each array of routes for a given request method
 
-            $hosts_arr = Arr::only($hosts_arr, [ // Keep only keys for valid host
-                $request_host
-            ]);
-
-            if (empty($hosts_arr)) { // No valid destinations exist for this request's host - continue to next iteration
+            if (!isset($hosts_arr[$request_host])) { // No valid destinations exist for this request's host
                 continue;
             }
+
+            $hosts_arr = [$request_host => $hosts_arr[$request_host]];
 
             // Check for exact match
 
@@ -1174,10 +1208,15 @@ class Router
          * without defining a $wildcard_params key (next route on the route array)
          */
 
+        $request_segments = explode('/', trim($request_path, '/')); // Segments of current request
+
         foreach ($route_arr as $route => $route_settings) { // Level 1 foreach: for each route on array
 
-            $route_segments = explode('/', trim($route, '/')); // Segments of defined route
-            $request_segments = explode('/', trim($request_path, '/')); // Segments of current request
+            if (!isset($this->parsed_routes[$route])) {
+                $this->parsed_routes[$route] = explode('/', trim($route, '/'));
+            }
+
+            $route_segments = $this->parsed_routes[$route]; // Segments of defined route
 
             /*
              * If number of segments do not match, and route does not end with
@@ -1207,7 +1246,11 @@ class Router
 
             foreach ($route_segments as $k => $route_segment) { // Level 2 foreach: for each route segment
 
-                preg_match_all("/{[^}]*}/", $route_segment, $wildcards);
+                $wildcards = [];
+
+                if (str_contains($route_segment, '{')) {
+                    preg_match_all("/{[^}]*}/", $route_segment, $wildcards);
+                }
 
                 if (!isset($wildcards[0]) || !isset($wildcards[0][0])) { // If a wildcard does not exist at this segment
 
@@ -1329,7 +1372,7 @@ class Router
 
                     } else if ($wc_type == '*') {
 
-                        if (preg_match('/^\S+$/m', $segment)) { // Non-whitespace
+                        if ($segment !== '' && !preg_match('/\s/', $segment)) { // Non-whitespace
 
                             $wildcard_params[$wc_name] = $segment;
 
@@ -1414,6 +1457,11 @@ class Router
     }
 
     private array $resolved_params = [];
+
+    /**
+     * Parsed route segments, by route path.
+     */
+    private array $parsed_routes = [];
 
     /**
      * Get array of all parameters present for the current route once resolved/dispatched.
