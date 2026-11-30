@@ -107,7 +107,6 @@ class Router
      *
      * @return void
      */
-
     protected function _routesChanged(): void
     {
         $this->routes_sorted = false;
@@ -121,7 +120,6 @@ class Router
      *
      * @return string
      */
-
     protected function _getProtocol(): string
     {
         return Request::isHttps() ? 'https://' : 'http://';
@@ -137,7 +135,6 @@ class Router
      *
      * @return string
      */
-
     protected function _sanitizePath(string $path, bool $lowercase = true): string
     {
 
@@ -157,10 +154,8 @@ class Router
      * Returns a valid request method, including "ANY".
      *
      * @param string $method
-     *
      * @return string
      */
-
     protected function _validateMethod(string $method): string
     {
 
@@ -176,10 +171,8 @@ class Router
      * Sets the hostname for defined routes
      *
      * @param string $host
-     *
      * @return self
      */
-
     public function setHost(string $host): self
     {
         $this->host = strtolower(trim($host, '/'));
@@ -192,7 +185,6 @@ class Router
      *
      * @return string
      */
-
     public function getHost(): string
     {
         return $this->host;
@@ -202,10 +194,8 @@ class Router
      * Sets the route prefix for defined routes
      *
      * @param string $prefix
-     *
      * @return self
      */
-
     public function setRoutePrefix(string $prefix): self
     {
 
@@ -228,7 +218,6 @@ class Router
      *
      * @return string
      */
-
     public function getRoutePrefix(): string
     {
         return $this->route_prefix;
@@ -242,10 +231,8 @@ class Router
      * @param array|string $methods (Request method(s) for which this fallback is valid, or "ANY")
      * @param mixed $destination
      * @param array $params (Parameters to pass to the destination)
-     *
      * @return self
      */
-
     public function addFallback(array|string $methods, mixed $destination, array $params = []): self
     {
 
@@ -269,7 +256,6 @@ class Router
      *
      * @return array
      */
-
     public function getFallbacks(): array
     {
 
@@ -289,10 +275,8 @@ class Router
      * @param string $path (Request path)
      * @param string $destination (Can be an internal path or fully qualified URL)
      * @param int $status (HTTP status code used with the redirect)
-     *
      * @return self
      */
-
     public function addRedirect(array|string $methods, string $path, string $destination, int $status = 302): self
     {
 
@@ -324,7 +308,6 @@ class Router
      *
      * @return array
      */
-
     public function getRedirects(): array
     {
 
@@ -353,10 +336,8 @@ class Router
      * @param mixed $destination
      * @param array $params (Parameters to pass to the destination)
      * @param string|null $name (An optional name to assign to this route)
-     *
      * @return self
      */
-
     public function addRoute(array|string $methods, string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
 
@@ -390,10 +371,8 @@ class Router
      * @param mixed $destination
      * @param array $params
      * @param string|null $name
-     *
      * @return self
      */
-
     public function any(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
         return $this->addRoute(self::METHOD_ANY, $path, $destination, $params, $name);
@@ -406,10 +385,8 @@ class Router
      * @param mixed $destination
      * @param array $params
      * @param string|null $name
-     *
      * @return self
      */
-
     public function connect(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
         return $this->addRoute(Request::METHOD_CONNECT, $path, $destination, $params, $name);
@@ -422,10 +399,8 @@ class Router
      * @param mixed $destination
      * @param array $params
      * @param string|null $name
-     *
      * @return self
      */
-
     public function delete(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
         return $this->addRoute(Request::METHOD_DELETE, $path, $destination, $params, $name);
@@ -438,10 +413,8 @@ class Router
      * @param mixed $destination
      * @param array $params
      * @param string|null $name
-     *
      * @return self
      */
-
     public function get(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
         return $this->addRoute(Request::METHOD_GET, $path, $destination, $params, $name);
@@ -454,10 +427,8 @@ class Router
      * @param mixed $destination
      * @param array $params
      * @param string|null $name
-     *
      * @return self
      */
-
     public function head(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
         return $this->addRoute(Request::METHOD_HEAD, $path, $destination, $params, $name);
@@ -470,10 +441,8 @@ class Router
      * @param mixed $destination
      * @param array $params
      * @param string|null $name
-     *
      * @return self
      */
-
     public function options(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
         return $this->addRoute(Request::METHOD_OPTIONS, $path, $destination, $params, $name);
@@ -486,10 +455,8 @@ class Router
      * @param mixed $destination
      * @param array $params
      * @param string|null $name
-     *
      * @return self
      */
-
     public function patch(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
         return $this->addRoute(Request::METHOD_PATCH, $path, $destination, $params, $name);
@@ -502,10 +469,8 @@ class Router
      * @param mixed $destination
      * @param array $params
      * @param string|null $name
-     *
      * @return self
      */
-
     public function post(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
         return $this->addRoute(Request::METHOD_POST, $path, $destination, $params, $name);
@@ -518,10 +483,8 @@ class Router
      * @param mixed $destination
      * @param array $params
      * @param string|null $name
-     *
      * @return self
      */
-
     public function put(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
         return $this->addRoute(Request::METHOD_PUT, $path, $destination, $params, $name);
@@ -534,10 +497,8 @@ class Router
      * @param mixed $destination
      * @param array $params
      * @param string|null $name
-     *
      * @return self
      */
-
     public function trace(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
         return $this->addRoute(Request::METHOD_TRACE, $path, $destination, $params, $name);
@@ -548,7 +509,6 @@ class Router
      *
      * @return array
      */
-
     public function getRoutes(): array
     {
 
@@ -572,10 +532,8 @@ class Router
      *
      * @param string $path (Request path)
      * @param string $name (Name to assign to this route)
-     *
      * @return self
      */
-
     function addNamedRoute(string $path, string $name): self
     {
 
@@ -592,7 +550,6 @@ class Router
      *
      * @return array
      */
-
     protected function _getAllNamedRoutes(): array
     {
 
@@ -676,7 +633,6 @@ class Router
      * @param array $params
      * @return string
      */
-
     private function _replaceNamedWildcards(string $name, string $url, array $params): string
     {
 
@@ -704,7 +660,6 @@ class Router
      * @param array $params (Additional parameters used to replace wildcards in the named route)
      * @return array
      */
-
     public function getNamedRoutes(array $params = []): array
     {
 
@@ -739,7 +694,6 @@ class Router
      * @param array $params (Additional parameters used to replace wildcards in the named route)
      * @return string
      */
-
     public function getNamedRoute(string $name, string $default = '', array $params = []): string
     {
 
@@ -777,7 +731,6 @@ class Router
      * @return array
      * @throws DispatchException
      */
-
     public function resolve(array $params = []): array
     {
 
@@ -905,12 +858,9 @@ class Router
      * Destination-specific parameters will overwrite global parameters of the same key.
      *
      * @param array $params (Global parameters to pass to all destinations)
-     *
      * @return mixed
-     *
      * @throws DispatchException
      */
-
     public function dispatch(array $params = []): mixed
     {
 
@@ -947,12 +897,9 @@ class Router
      *
      * @param mixed $destination
      * @param array $params (Parameters to pass to the destination)
-     *
      * @return mixed
-     *
      * @throws DispatchException
      */
-
     public function dispatchTo(mixed $destination, array $params = []): mixed
     {
 
@@ -1051,7 +998,6 @@ class Router
      * @param string $method
      * @return array|null
      */
-
     private function _getFallback(string $method): ?array
     {
 
@@ -1074,13 +1020,10 @@ class Router
      * key.
      *
      * @param array $params (Parameters to pass to the destination)
-     *
      * @return mixed
-     *
      * @throws DispatchException
      *
      */
-
     public function dispatchToFallback(array $params = []): mixed
     {
 
@@ -1107,12 +1050,9 @@ class Router
      *
      * @param string $url (Fully qualified URL)
      * @param int $status (HTTP status code to return)
-     *
      * @return void
-     *
      * @throws DispatchException
      */
-
     public function redirect(string $url, int $status = 302): void
     {
 
@@ -1138,10 +1078,8 @@ class Router
      * Searches for a valid automap destination for this request
      *
      * @param array $this_request
-     *
      * @return array
      */
-
     protected function _getAutomapDestination(array $this_request): array
     {
 
@@ -1229,10 +1167,8 @@ class Router
      *
      * @param $routes array
      * @param $this_request array
-     *
      * @return array
      */
-
     protected function _getMatchingRoute(array $routes, array $this_request): array
     {
 
@@ -1301,7 +1237,6 @@ class Router
      * @param string $route
      * @return array
      */
-
     private function _compileRouteHeader(string $route): array
     {
 
@@ -1329,7 +1264,6 @@ class Router
      * @param array $route_segments
      * @return array
      */
-
     private function _compileRouteSegments(array $route_segments): array
     {
 
@@ -1401,7 +1335,6 @@ class Router
      * @param array $request_segments
      * @return array
      */
-
     private function _matchCompiledRoutes(array $route_arr, array $request_segments): array
     {
 
@@ -1572,10 +1505,8 @@ class Router
      *
      * @param $route_arr array
      * @param $request_path string
-     *
      * @return array
      */
-
     protected function _getWildcardMatch(array $route_arr, string $request_path): array
     {
         return $this->_matchCompiledRoutes($route_arr, explode('/', trim($request_path, '/')));
