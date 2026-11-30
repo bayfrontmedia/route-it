@@ -176,7 +176,6 @@ class Router
     public function setHost(string $host): self
     {
         $this->host = strtolower(trim($host, '/'));
-
         return $this;
     }
 
@@ -200,13 +199,9 @@ class Router
     {
 
         if ($prefix === '/') {
-
             $this->route_prefix = '';
-
         } else {
-
             $this->route_prefix = $this->sanitizePath($prefix);
-
         }
 
         return $this;
@@ -281,9 +276,7 @@ class Router
     {
 
         if (!filter_var($destination, FILTER_VALIDATE_URL)) { // If an internal redirect
-
             $destination = $this->getProtocol() . $this->getHost() . $this->getRoutePrefix() . $this->sanitizePath($destination);
-
         }
 
         $full_path = $this->getRoutePrefix() . $this->sanitizePath($path);
@@ -538,9 +531,7 @@ class Router
     {
 
         $this->routes['named_routes'][$this->getHost()][$this->getRoutePrefix() . $this->sanitizePath($path)]['name'] = $name;
-
         $this->routesChanged();
-
         return $this;
 
     }
@@ -1057,9 +1048,7 @@ class Router
     {
 
         if (Request::getUrl('true') === $url) { // If redirecting to self
-
             throw new DispatchException('Unable to redirect: cannot redirect to self (' . $url . ')');
-
         }
 
         try {
@@ -1101,23 +1090,15 @@ class Router
                  */
 
                 if (isset($segments[0]) && $segments[0] != '') {
-
                     $class = $segments[0];
-
                 } else {
-
                     $class = 'Home';
-
                 }
 
                 if ($this->options['automapping_namespace'] == '') {
-
                     $class_name = $class;
-
                 } else {
-
                     $class_name = $this->options['automapping_namespace'] . '\\' . $class;
-
                 }
 
                 if (class_exists($class_name)) {
@@ -1471,13 +1452,9 @@ class Router
             }
 
             if (isset($route_settings['params'])) { // Only exists on routes, not redirects
-
                 $route_settings['params'] = array_merge($route_settings['params'], $wildcard_params); // Wildcards overwrite predefined parameters
-
             } else {
-
                 $route_settings['params'] = $wildcard_params;
-
             }
 
             return $route_settings; // Matching route with wildcard parameters
