@@ -12,6 +12,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Fixed` for any bug fixes.
 - `Security` in case of vulnerabilities
 
+## [Unreleased]
+
+### Changed
+
+- Performance improvements:
+  - Route paths are compiled once and cached for wildcard matching, with early rejection by segment count and first static segment.
+  - Sorted route, redirect and fallback arrays are cached until changed.
+  - Named route index and wildcards are cached until routes change, and `getNamedRoute` no longer builds every named route URL.
+  - Avoided rebuilding the entire request array when only the protocol or method is needed.
+
+### Fixed
+
+- Named route URL cache is no longer shared between `Router` instances, and accounts for resolved parameters.
+- Named route URLs are rebuilt if the request protocol changes (long-running processes).
+- `dispatchTo` throws a `DispatchException` instead of a `TypeError` for a non-callable array or object destination.
+
 ## [3.1.4] - 2024.12.23
 
 ### Added
