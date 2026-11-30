@@ -46,15 +46,20 @@ class Router
 
         // Sanitize paths
 
-        $this->options['automapping_route_prefix'] = $this->sanitizePath($this->options['automapping_route_prefix']);
+        $this->options['automapping_route_prefix'] = $this->_sanitizePath($this->options['automapping_route_prefix']);
 
-        $this->options['files_root_path'] = $this->sanitizePath($this->options['files_root_path'], false);
+        $this->options['files_root_path'] = $this->_sanitizePath($this->options['files_root_path'], false);
 
     }
 
     const METHOD_ANY = 'ANY';
 
     protected string $host = '';
+
+    /**
+     * Host aliases: [alias => host].
+     */
+    protected array $host_aliases = [];
 
     protected string $route_prefix = '';
 
@@ -107,7 +112,7 @@ class Router
      *
      * @return void
      */
-    protected function routesChanged(): void
+    protected function _routesChanged(): void
     {
         $this->routes_sorted = false;
         $this->named_index = null;
@@ -120,7 +125,7 @@ class Router
      *
      * @return string
      */
-    protected function getProtocol(): string
+    protected function _getProtocol(): string
     {
         return Request::isHttps() ? 'https://' : 'http://';
     }
@@ -135,7 +140,7 @@ class Router
      *
      * @return string
      */
-    protected function sanitizePath(string $path, bool $lowercase = true): string
+    protected function _sanitizePath(string $path, bool $lowercase = true): string
     {
 
         if ($path === '/' || $path === '') {
@@ -156,7 +161,7 @@ class Router
      * @param string $method
      * @return string
      */
-    protected function validateMethod(string $method): string
+    protected function _validateMethod(string $method): string
     {
 
         if (strtoupper($method) == self::METHOD_ANY) {
@@ -190,6 +195,56 @@ class Router
     }
 
     /**
+     * Adds host alias(es) for a host, allowing requests to the alias to match the routes
+     * and redirects defined for the host.
+     *
+     * This is useful when the same routes need to be reachable from an internal hostname,
+     * such as `127.0.0.1`.
+     *
+     * - Aliases must match the request host exactly, including the port, if used
+     * (e.g. `127.0.0.1:8080`)
+     * - Routes and redirects defined for the alias itself take precedence over those
+     * of the aliased host
+     * - Internal redirects matched using an alias will redirect to the alias
+     * - Named routes always use the aliased host
+     *
+     * *NOTE:** The request host is sent by the client, so host aliases
+     * should not be used to restrict access to routes.
+     *
+     * @param array|string $aliases (e.g. "127.0.0.1" or "127.0.0.1:8080")
+     * @param string|null $host (Host to alias, defaults to the current host)
+     * @return self
+     */
+    public function addHostAlias(array|string $aliases, ?string $host = null): self
+    {
+
+        $host = null === $host ? $this->getHost() : strtolower(trim($host, '/'));
+
+        foreach ((array)$aliases as $alias) {
+
+            $alias = strtolower(trim($alias, '/'));
+
+            if ($alias !== '' && $alias !== $host) {
+                $this->host_aliases[$alias] = $host;
+            }
+
+        }
+
+        return $this;
+
+    }
+
+    /**
+     * Returns array of defined host aliases: [alias => host].
+     *
+     * @return array
+     */
+    public function getHostAliases(): array
+    {
+        return $this->host_aliases;
+    }
+
+    /**
      * Sets the route prefix for defined routes
      *
      * @param string $prefix
@@ -201,7 +256,7 @@ class Router
         if ($prefix === '/') {
             $this->route_prefix = '';
         } else {
-            $this->route_prefix = $this->sanitizePath($prefix);
+            $this->route_prefix = $this->_sanitizePath($prefix);
         }
 
         return $this;
@@ -233,7 +288,7 @@ class Router
 
         foreach ((array)$methods as $method) {
 
-            $this->fallbacks[$this->validateMethod($method)] = [
+            $this->fallbacks[$this->_validateMethod($method)] = [
                 'destination' => $destination,
                 'params' => $params
             ];
@@ -275,18 +330,21 @@ class Router
     public function addRedirect(array|string $methods, string $path, string $destination, int $status = 302): self
     {
 
+        $redirect = [
+            'destination' => $destination,
+            'status' => $status
+        ];
+
         if (!filter_var($destination, FILTER_VALIDATE_URL)) { // If an internal redirect
-            $destination = $this->getProtocol() . $this->getHost() . $this->getRoutePrefix() . $this->sanitizePath($destination);
+            $redirect['destination'] = $this->_getProtocol() . $this->getHost() . $this->getRoutePrefix() . $this->_sanitizePath($destination);
+            $redirect['internal'] = true;
         }
 
-        $full_path = $this->getRoutePrefix() . $this->sanitizePath($path);
+        $full_path = $this->getRoutePrefix() . $this->_sanitizePath($path);
 
         foreach ((array)$methods as $method) {
 
-            $this->redirects[$this->validateMethod($method)][$this->getHost()][$full_path] = [
-                'destination' => $destination,
-                'status' => $status
-            ];
+            $this->redirects[$this->_validateMethod($method)][$this->getHost()][$full_path] = $redirect;
 
             $this->redirects_sorted = false;
 
@@ -343,14 +401,14 @@ class Router
             $route['name'] = $name;
         }
 
-        $full_path = $this->getRoutePrefix() . $this->sanitizePath($path);
+        $full_path = $this->getRoutePrefix() . $this->_sanitizePath($path);
 
         foreach ((array)$methods as $method) {
-            $this->routes[$this->validateMethod($method)][$this->getHost()][$full_path] = $route;
+            $this->routes[$this->_validateMethod($method)][$this->getHost()][$full_path] = $route;
         }
 
         if ($this->routes_sorted || null !== $this->named_index) { // Only invalidate when something is cached
-            $this->routesChanged();
+            $this->_routesChanged();
         }
 
         return $this;
@@ -530,8 +588,8 @@ class Router
     function addNamedRoute(string $path, string $name): self
     {
 
-        $this->routes['named_routes'][$this->getHost()][$this->getRoutePrefix() . $this->sanitizePath($path)]['name'] = $name;
-        $this->routesChanged();
+        $this->routes['named_routes'][$this->getHost()][$this->getRoutePrefix() . $this->_sanitizePath($path)]['name'] = $name;
+        $this->_routesChanged();
         return $this;
 
     }
@@ -541,10 +599,10 @@ class Router
      *
      * @return array
      */
-    protected function getAllNamedRoutes(): array
+    protected function _getAllNamedRoutes(): array
     {
 
-        $protocol = $this->getProtocol();
+        $protocol = $this->_getProtocol();
 
         /*
          * The protocol is part of each URL, so the index is rebuilt if it changes
@@ -654,7 +712,7 @@ class Router
     public function getNamedRoutes(array $params = []): array
     {
 
-        $named_routes = $this->getAllNamedRoutes();
+        $named_routes = $this->_getAllNamedRoutes();
 
         $params = array_merge($this->getResolvedParameters(), $params);
 
@@ -688,7 +746,7 @@ class Router
     public function getNamedRoute(string $name, string $default = '', array $params = []): string
     {
 
-        $named_routes = $this->getAllNamedRoutes();
+        $named_routes = $this->_getAllNamedRoutes();
 
         if (!isset($named_routes[$name])) {
             return $default;
@@ -748,7 +806,11 @@ class Router
 
         // -------------------- Check redirects --------------------
 
-        $redirect = $this->getMatchingRoute($this->getRedirects(), $this_request);
+        $redirect = $this->_getMatchingRoute($this->getRedirects(), $this_request);
+
+        if (!empty($redirect) && isset($redirect['internal'])) {
+            $redirect['destination'] = $this->getAliasedDestination($redirect['destination'], $this_request);
+        }
 
         /*
          * If a valid redirect was found, and not redirecting to self
@@ -773,7 +835,7 @@ class Router
 
         // -------------------- Check routes --------------------
 
-        $route = $this->getMatchingRoute($this->getRoutes(), $this_request);
+        $route = $this->_getMatchingRoute($this->getRoutes(), $this_request);
 
         if (!empty($route)) { // A valid route was found
 
@@ -792,7 +854,7 @@ class Router
 
         if (true === $this->options['automapping_enabled']) {
 
-            $automap = $this->getAutomapDestination($this_request);
+            $automap = $this->_getAutomapDestination($this_request);
 
             if (!empty($automap)) { // A valid automap destination was found
 
@@ -914,7 +976,7 @@ class Router
 
         // If to a named route
 
-        $named_routes = $this->getAllNamedRoutes();
+        $named_routes = $this->_getAllNamedRoutes();
 
         if (isset($named_routes[$destination])) {
 
@@ -980,6 +1042,41 @@ class Router
         }
 
         throw new DispatchException('Unable to dispatch: invalid destination');
+
+    }
+
+    /**
+     * If the request host is an alias, replaces the host it is an alias of with the request host
+     * in an internal redirect destination, so internal redirects remain on the alias.
+     *
+     * @param string $destination
+     * @param array $this_request
+     * @return string
+     */
+    private function getAliasedDestination(string $destination, array $this_request): string
+    {
+
+        $request_host = is_string($this_request['host'] ?? null) ? $this_request['host'] : '';
+
+        $host = $this->host_aliases[strtolower($request_host)] ?? null;
+
+        if (null === $host) {
+            return $destination;
+        }
+
+        $pos = strpos($destination, '://');
+
+        if (false === $pos) {
+            return $destination;
+        }
+
+        $rest = substr($destination, $pos + 3);
+
+        if ($rest !== $host && !str_starts_with($rest, $host . '/')) { // Not a destination on the aliased host
+            return $destination;
+        }
+
+        return $this_request['protocol'] . $request_host . substr($rest, strlen($host));
 
     }
 
@@ -1069,7 +1166,7 @@ class Router
      * @param array $this_request
      * @return array
      */
-    protected function getAutomapDestination(array $this_request): array
+    protected function _getAutomapDestination(array $this_request): array
     {
 
         if (str_starts_with($this_request['path'], $this->options['automapping_route_prefix'])) {
@@ -1150,7 +1247,7 @@ class Router
      * @param $this_request array
      * @return array
      */
-    protected function getMatchingRoute(array $routes, array $this_request): array
+    protected function _getMatchingRoute(array $routes, array $this_request): array
     {
 
         $routes = array_intersect_key($routes, [
@@ -1174,28 +1271,43 @@ class Router
             return [];
         }
 
-        $request_path = $this->sanitizePath($this_request['path'] ?? '');
+        $request_path = $this->_sanitizePath($this_request['path'] ?? '');
 
-        foreach ($routes as $hosts_arr) { // For each array of routes for a given request method
+        /*
+         * Routes defined for the request host take precedence over routes
+         * defined for the host it is an alias of.
+         */
 
-            if (!isset($hosts_arr[$request_host])) { // No valid destinations exist for this request's host
-                continue;
-            }
+        $hosts = [$request_host];
 
-            $paths = $hosts_arr[$request_host];
+        if (isset($this->host_aliases[$request_host])) {
+            $hosts[] = $this->host_aliases[$request_host];
+        }
 
-            // Check for exact match
+        foreach ($hosts as $host) {
 
-            if (isset($paths[$request_path])) {
-                return $paths[$request_path];
-            }
+            foreach ($routes as $hosts_arr) { // For each array of routes for a given request method
 
-            // Check for wildcard match
+                if (!isset($hosts_arr[$host])) { // No valid destinations exist for this host
+                    continue;
+                }
 
-            $matching_route = $this->getWildcardMatch($paths, $request_path);
+                $paths = $hosts_arr[$host];
 
-            if (!empty($matching_route)) {
-                return $matching_route;
+                // Check for exact match
+
+                if (isset($paths[$request_path])) {
+                    return $paths[$request_path];
+                }
+
+                // Check for wildcard match
+
+                $matching_route = $this->_getWildcardMatch($paths, $request_path);
+
+                if (!empty($matching_route)) {
+                    return $matching_route;
+                }
+
             }
 
         }
@@ -1484,7 +1596,7 @@ class Router
      * @param $request_path string
      * @return array
      */
-    protected function getWildcardMatch(array $route_arr, string $request_path): array
+    protected function _getWildcardMatch(array $route_arr, string $request_path): array
     {
         return $this->matchCompiledRoutes($route_arr, explode('/', trim($request_path, '/')));
     }

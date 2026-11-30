@@ -1,3 +1,4 @@
+<!--suppress MarkdownUnresolvedLinkLabel -->
 # Changelog
 
 All notable changes to this project will be documented in this file.
@@ -12,21 +13,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Fixed` for any bug fixes.
 - `Security` in case of vulnerabilities
 
-## [Unreleased]
+## [3.2.0] - 2026.11.30
+
+### Added
+
+- Added `addHostAlias` and `getHostAliases` methods, allowing the routes and redirects 
+  defined for a host to be used by other hosts (e.g. `127.0.0.1`)
+- Internal redirects include an `internal` key in the array returned by `getRedirects`
 
 ### Changed
 
 - Performance improvements:
-  - Route paths are compiled once and cached for wildcard matching, with early rejection by segment count and first static segment.
-  - Sorted route, redirect and fallback arrays are cached until changed.
-  - Named route index and wildcards are cached until routes change, and `getNamedRoute` no longer builds every named route URL.
-  - Avoided rebuilding the entire request array when only the protocol or method is needed.
+  - Route paths are compiled once and cached for wildcard matching, with early rejection by
+    segment count and first static segment
+  - Sorted route, redirect and fallback arrays are cached until changed
+  - Named route index and wildcards are cached until routes change, and `getNamedRoute` no
+    longer builds every named route URL
+  - Avoided rebuilding the entire request array when only the protocol or method is needed
 
 ### Fixed
 
-- Removed the static named route URL cache, which was shared between `Router` instances and ignored resolved parameters.
+- Removed the static named route URL cache, which was shared between `Router` instances and
+  ignored resolved parameters
 - Named route URLs are rebuilt if the request protocol changes (long-running processes).
-- `dispatchTo` throws a `DispatchException` instead of a `TypeError` for a non-callable array or object destination.
+- `dispatchTo` throws a `DispatchException` instead of a `TypeError` for a non-callable array
+  or object destination.
 
 ## [3.1.4] - 2024.12.23
 
