@@ -24,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Named route URL cache is no longer shared between `Router` instances, and accounts for resolved parameters.
+- Removed the static named route URL cache, which was shared between `Router` instances and ignored resolved parameters.
 - Named route URLs are rebuilt if the request protocol changes (long-running processes).
 - `dispatchTo` throws a `DispatchException` instead of a `TypeError` for a non-callable array or object destination.
 

@@ -86,21 +86,6 @@ class Router
     private array $named_wildcards = [];
 
     /**
-     * All parameter names used by named route wildcards, as keys.
-     */
-    private array $named_wildcard_params = [];
-
-    /**
-     * Cached named route URLs, by cache key.
-     */
-    private array $named_urls = [];
-
-    /**
-     * Maximum number of cached named route URL sets.
-     */
-    private const NAMED_URLS_CACHE_LIMIT = 32;
-
-    /**
      * Compiled route paths used for wildcard matching, by route path.
      */
     private array $compiled_routes = [];
@@ -127,7 +112,6 @@ class Router
     {
         $this->routes_sorted = false;
         $this->named_index = null;
-        $this->named_urls = [];
     }
 
     /**
@@ -650,7 +634,6 @@ class Router
         // Index wildcards existing in each named route URL
 
         $named_wildcards = [];
-        $named_wildcard_params = [];
 
         foreach ($names as $name => $route) {
 
@@ -669,7 +652,6 @@ class Router
                     $param = rtrim($exp[1], '}');
 
                     $named_wildcards[$name][$wildcard] = $param;
-                    $named_wildcard_params[$param] = true;
 
                 }
 
@@ -680,8 +662,6 @@ class Router
         $this->named_index = $names;
         $this->named_index_protocol = $protocol;
         $this->named_wildcards = $named_wildcards;
-        $this->named_wildcard_params = $named_wildcard_params;
-        $this->named_urls = [];
 
         return $names;
 
@@ -732,30 +712,6 @@ class Router
 
         $params = array_merge($this->getResolvedParameters(), $params);
 
-        /*
-         * Only parameters used by named route wildcards affect the result,
-         * so the cache key is built from those alone. Results are only cached
-         * when those values are scalar (objects/closures may not be serializable).
-         */
-
-        $used_params = array_intersect_key($params, $this->named_wildcard_params);
-
-        $cache_key = null;
-
-        if (empty($used_params)) {
-
-            $cache_key = '';
-
-        } else if (count(array_filter($used_params, fn($v) => null !== $v && !is_scalar($v))) === 0) {
-
-            $cache_key = serialize($used_params);
-
-        }
-
-        if (null !== $cache_key && isset($this->named_urls[$cache_key])) {
-            return $this->named_urls[$cache_key];
-        }
-
         $return = [];
 
         foreach ($named_routes as $name => $route) {
@@ -766,16 +722,6 @@ class Router
              */
 
             $return[$name] = $this->_replaceNamedWildcards($name, $route['url'], $params);
-
-        }
-
-        if (null !== $cache_key) {
-
-            if (count($this->named_urls) >= self::NAMED_URLS_CACHE_LIMIT) {
-                $this->named_urls = [];
-            }
-
-            $this->named_urls[$cache_key] = $return;
 
         }
 
