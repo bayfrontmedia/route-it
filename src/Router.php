@@ -10,6 +10,7 @@ use Bayfront\HttpResponse\Response;
 class Router
 {
 
+    protected Request $request;
     protected Response $response;
 
     protected array $options;
@@ -17,12 +18,14 @@ class Router
     /**
      * Router constructor
      *
+     * @param Request $request
      * @param array $options
      */
 
-    public function __construct(array $options)
+    public function __construct(Request $request, array $options)
     {
 
+        $this->request = $request;
         $this->response = new Response();
 
         $default_options = [
@@ -121,13 +124,11 @@ class Router
     /**
      * Returns the protocol of the current request.
      *
-     * Equivalent to Request::getRequest(Request::PART_PROTOCOL), without building the entire request array.
-     *
      * @return string
      */
     protected function _getProtocol(): string
     {
-        return Request::isHttps() ? 'https://' : 'http://';
+        return $this->request->isHttps() ? 'https://' : 'http://';
     }
 
     /**
@@ -157,6 +158,7 @@ class Router
 
     /**
      * Returns a valid request method, including "ANY".
+     * Defaults to "GET" if invalid.
      *
      * @param string $method
      * @return string
@@ -168,7 +170,11 @@ class Router
             return self::METHOD_ANY;
         }
 
-        return Request::validateMethod($method);
+        if (!$this->request->isValidMethod($method)) {
+            return $this->request::METHOD_GET;
+        }
+
+        return $method;
 
     }
 
@@ -440,7 +446,7 @@ class Router
      */
     public function connect(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
-        return $this->addRoute(Request::METHOD_CONNECT, $path, $destination, $params, $name);
+        return $this->addRoute($this->request::METHOD_CONNECT, $path, $destination, $params, $name);
     }
 
     /**
@@ -454,7 +460,7 @@ class Router
      */
     public function delete(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
-        return $this->addRoute(Request::METHOD_DELETE, $path, $destination, $params, $name);
+        return $this->addRoute($this->request::METHOD_DELETE, $path, $destination, $params, $name);
     }
 
     /**
@@ -468,7 +474,7 @@ class Router
      */
     public function get(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
-        return $this->addRoute(Request::METHOD_GET, $path, $destination, $params, $name);
+        return $this->addRoute($this->request::METHOD_GET, $path, $destination, $params, $name);
     }
 
     /**
@@ -482,7 +488,7 @@ class Router
      */
     public function head(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
-        return $this->addRoute(Request::METHOD_HEAD, $path, $destination, $params, $name);
+        return $this->addRoute($this->request::METHOD_HEAD, $path, $destination, $params, $name);
     }
 
     /**
@@ -496,7 +502,7 @@ class Router
      */
     public function options(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
-        return $this->addRoute(Request::METHOD_OPTIONS, $path, $destination, $params, $name);
+        return $this->addRoute($this->request::METHOD_OPTIONS, $path, $destination, $params, $name);
     }
 
     /**
@@ -510,7 +516,7 @@ class Router
      */
     public function patch(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
-        return $this->addRoute(Request::METHOD_PATCH, $path, $destination, $params, $name);
+        return $this->addRoute($this->request::METHOD_PATCH, $path, $destination, $params, $name);
     }
 
     /**
@@ -524,7 +530,7 @@ class Router
      */
     public function post(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
-        return $this->addRoute(Request::METHOD_POST, $path, $destination, $params, $name);
+        return $this->addRoute($this->request::METHOD_POST, $path, $destination, $params, $name);
     }
 
     /**
@@ -538,7 +544,7 @@ class Router
      */
     public function put(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
-        return $this->addRoute(Request::METHOD_PUT, $path, $destination, $params, $name);
+        return $this->addRoute($this->request::METHOD_PUT, $path, $destination, $params, $name);
     }
 
     /**
@@ -552,7 +558,7 @@ class Router
      */
     public function trace(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
-        return $this->addRoute(Request::METHOD_TRACE, $path, $destination, $params, $name);
+        return $this->addRoute($this->request::METHOD_TRACE, $path, $destination, $params, $name);
     }
 
     /**
@@ -783,16 +789,16 @@ class Router
     public function resolve(array $params = []): array
     {
 
-        $this_request = Request::getRequest();
+        $this_request = $this->request->getRequestParts();
 
         // -------------------- Force lowercase --------------------
 
-        if ($this->options['force_lowercase_url'] && $this_request['url'] !== strtolower($this_request['url'])) {
+        if ($this->options['force_lowercase_url'] && $this_request[$this->request::PART_URL] !== strtolower($this_request[$this->request::PART_URL])) {
 
-            $redirect_url = strtolower($this_request['url']);
+            $redirect_url = strtolower($this_request[$this->request::PART_URL]);
 
-            if ($this_request['query_string'] != '') {
-                $redirect_url = $redirect_url . '?' . $this_request['query_string'];
+            if ($this_request[$this->request::PART_QUERY_STRING] != '') {
+                $redirect_url = $redirect_url . '?' . $this_request[$this->request::PART_QUERY_STRING];
             }
 
             return [
@@ -816,12 +822,12 @@ class Router
          * If a valid redirect was found, and not redirecting to self
          */
 
-        if (!empty($redirect) && $this_request['protocol'] . $this_request['host'] . $this_request['path'] != $redirect['destination']) {
+        if (!empty($redirect) && $this_request[$this->request::PART_PROTOCOL] . $this_request[$this->request::PART_HOST] . $this_request[$this->request::PART_PATH] != $redirect['destination']) {
 
             $query = '';
 
-            if ($this_request['query_string'] != '') {
-                $query = '?' . $this_request['query_string'];
+            if ($this_request[$this->request::PART_QUERY_STRING] != '') {
+                $query = '?' . $this_request[$this->request::PART_QUERY_STRING];
             }
 
             return [
@@ -884,7 +890,7 @@ class Router
 
         // -------------------- Fallback --------------------
 
-        $fallback = $this->getFallback($this_request['method']);
+        $fallback = $this->getFallback($this_request[$this->request::PART_METHOD]);
 
         if (null === $fallback) {
             throw new DispatchException('Unable to dispatch: invalid destination');
@@ -1115,7 +1121,7 @@ class Router
     public function dispatchToFallback(array $params = []): mixed
     {
 
-        $fallback = $this->getFallback(Request::getMethod());
+        $fallback = $this->getFallback($this->request->getMethod());
 
         if (null === $fallback) { // No valid fallbacks exist with this request method
 
@@ -1144,7 +1150,7 @@ class Router
     public function redirect(string $url, int $status = 302): void
     {
 
-        if (Request::getUrl('true') === $url) { // If redirecting to self
+        if ($this->request->getUrl(true) === $url) { // If redirecting to self
             throw new DispatchException('Unable to redirect: cannot redirect to self (' . $url . ')');
         }
 
@@ -1169,9 +1175,9 @@ class Router
     protected function _getAutomapDestination(array $this_request): array
     {
 
-        if (str_starts_with($this_request['path'], $this->options['automapping_route_prefix'])) {
+        if (str_starts_with($this_request[$this->request::PART_PATH], $this->options['automapping_route_prefix'])) {
 
-            $segments = explode('/', trim(str_replace($this->options['automapping_route_prefix'], '', $this_request['path']), '/'));
+            $segments = explode('/', trim(str_replace($this->options['automapping_route_prefix'], '', $this_request[$this->request::PART_PATH]), '/'));
 
             /*
              * For the time being, automapping will only work for URLs with no more than
@@ -1252,14 +1258,14 @@ class Router
 
         $routes = array_intersect_key($routes, [
             self::METHOD_ANY => true,
-            ($this_request['method'] ?? '') => true
+            ($this_request[$this->request::PART_METHOD] ?? '') => true
         ]);
 
         if (empty($routes)) { // No valid destinations exist with this request method
             return [];
         }
 
-        $request_host = $this_request['host'] ?? '';
+        $request_host = $this_request[$this->request::PART_HOST] ?? '';
 
         if (is_string($request_host)) {
             $request_host = strtolower($request_host);
@@ -1271,7 +1277,7 @@ class Router
             return [];
         }
 
-        $request_path = $this->_sanitizePath($this_request['path'] ?? '');
+        $request_path = $this->_sanitizePath($this_request[$this->request::PART_PATH] ?? '');
 
         /*
          * Routes defined for the request host take precedence over routes

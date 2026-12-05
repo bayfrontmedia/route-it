@@ -27,10 +27,10 @@
     "preferred-install": "dist"
   },
   "require": {
-    "php": "^8.0",
+    "php": "^8.4",
     "ext-ctype": "*",
-    "bayfrontmedia/php-array-helpers": "^2.0",
-    "bayfrontmedia/php-http-request": "^3.1",
+    "bayfrontmedia/php-array-helpers": "^2.2",
+    "bayfrontmedia/php-http-request": "^4.0",
     "bayfrontmedia/php-http-response": "^2.0"
   },
   "autoload": {

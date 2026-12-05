@@ -13,6 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Fixed` for any bug fixes.
 - `Security` in case of vulnerabilities
 
+## [4.0.0] - Upcoming
+
+### Changed
+
+- Updated minimum PHP version to 8.4
+- Updated dependencies:
+  - `bayfrontmedia/php-http-request` to `^4.0`
+
 ## [3.2.0] - 2026.11.30
 
 ### Added
