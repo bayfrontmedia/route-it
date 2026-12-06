@@ -29,7 +29,6 @@ class Router
      * @param Request $request
      * @param array{class_namespace?: string, files_root_path?: string} $options
      */
-
     public function __construct(Request $request, array $options)
     {
 
