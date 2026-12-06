@@ -21,7 +21,7 @@ This project is open source and available under the [MIT License](LICENSE).
 
 ## Requirements
 
-* PHP `^8.0` (Tested up to `8.4`)
+* PHP `^8.4`
 * ctype PHP extension
 
 ## Installation
@@ -34,69 +34,58 @@ composer require bayfrontmedia/route-it
 
 ### Start using Route It
 
+The router requires a [`Request`](https://github.com/bayfrontmedia/php-http-request) instance and an array of options.
+
 Default options:
 
 ```
+use Bayfront\HttpRequest\Request;
 use Bayfront\RouteIt\Router;
 
 $options = [
-    'automapping_enabled' => false,
-    'automapping_namespace' => '',
-    'automapping_route_prefix' => '',
     'class_namespace' => '',
     'files_root_path' => '',
     'force_lowercase_url' => false
 ];
 
-$router = new Router($options);
+$router = new Router(new Request(), $options);
+```
+
+### Request configuration
+
+The router matches routes using the host, path and protocol returned by the `Request` instance, so its configuration affects routing:
+
+- **Behind a reverse proxy or load balancer**, the proxy's IP address must be included in the `trusted_proxies` constructor argument.
+  Otherwise, `X-Forwarded-Proto` is ignored, HTTPS requests are treated as HTTP, and named routes and internal redirects use `http://`.
+- **When using `allowed_hosts`**, include every host routes are defined for, as well as every [host alias](#addhostalias) (without the port).
+  A host which is not allowed is replaced by the first allowed host, so requests to an alias would never be recognized.
+
+```
+$request = new Request(
+    trusted_proxies: ['10.0.0.2'],
+    allowed_hosts: ['api.example.com', '127.0.0.1']
+);
 ```
 
 ### Force lowercase
 
-When `force_lowercase_url` is enabled in the `$options` array, all incoming requests which contain uppercase characters will be redirected via a 301 redirect to their lowercase counterpart.
+When `force_lowercase_url` is enabled in the `$options` array, incoming requests which contain uppercase characters will be redirected via a 301 redirect to their lowercase counterpart.
+This only applies to requests for a host which routes, redirects or host aliases are defined for.
 Query parameters will not be affected.
 
-### Automapping
+### Request methods
 
-When automapping is enabled, Route It will automatically attempt to dispatch the incoming request in the form of `class/method/optional-parameter` without having to define each individual route.
-
-The incoming request must match the automapping route prefix, and classes must exist in the automapping namespace as defined in the `$options` array.
-
-For example:
-
- ```
- use Bayfront\RouteIt\Router;
- 
- $options = [
-     'automapping_enabled' => true,
-     'automapping_namespace' => 'App\\Pages',
-     'automapping_route_prefix' => '/app'
- ];
- 
- $router = new Router($options);
- ```
-
-Using the above example, incoming requests would be automapped like so:
-
-| Endpoint                | Class               | Method | Parameter     |
-|-------------------------|---------------------|--------|---------------|
-| `/app`                  | App\Pages\Home      | index  |               |
-| `/app/customers`        | App\Pages\Customers | index  |               |
-| `/app/customers/edit`   | App\Pages\Customers | edit   |               |
-| `/app/customers/edit/5` | App\Pages\Customers | edit   | `['id' => 5]` |
-
-Understandably, automapping does not provide a solution for every scenario, in which case, routes can be added.
+Request methods are case-insensitive, and can be any of `CONNECT`, `DELETE`, `GET`, `HEAD`, `OPTIONS`, `PATCH`, `POST`, `PUT`, `TRACE`, or `ANY` for all methods.
+An `InvalidArgumentException` is thrown when adding a route, redirect or fallback with any other method.
 
 ### Named routes
 
 Named routes are helpful when using hyperlinks in controllers, views or templates.
 By referencing a named route instead of a specific URL, the hyperlink will stay up-to-date with your defined routes.
+See [getNamedRoute](#getnamedroute) and [getNamedRoutes](#getnamedroutes).
 
-When dispatching a request using the [dispatch](#dispatch) , [dispatchTo](#dispatchto), or [dispatchToFallback](#dispatchtofallback) methods,
-Route It will automatically insert an array of all named routes to the destination as a parameter with the key of `routes`,
-unless otherwise specified.
-
-See documentation for these methods for more information.
+Route names must be unique. An `InvalidArgumentException` is thrown when a name is already used by a different host and path.
+The same name may be used for the same host and path with multiple request methods.
 
 ### Wildcards
 
@@ -110,6 +99,15 @@ Wildcards include:
 - `alphanum`: Any alphanumeric characters in this segment of the request (see [ctype_alnum](https://www.php.net/manual/en/function.ctype-alnum.php))
 - `**`: Everything else that may exist on the request path (catch-all)
 - `?`: Optionally existing in this segment of the request (can only be used at the last segment)
+
+Paths are matched case-insensitively, but wildcard values keep the case used in the request.
+
+Each segment of the request path is URL-decoded (using `rawurldecode`) after the path is split, so wildcard types are checked against, and values contain, the decoded text.
+For example, `/tags/caf%C3%A9` passes `café` as the value of `{*:tag}`, and an encoded slash (`%2F`) remains part of its segment.
+A `+` is not decoded, as it only represents a space in query strings.
+
+**NOTE:** Wildcard values come from the client, and are not otherwise sanitized.
+For example, `*` and `**` values may contain `..` or `/`, so they should be validated before being used in file paths.
 
 For examples, see [addRoute](#addroute).
 
@@ -311,6 +309,10 @@ The response will be sent with a `404` HTTP status code.
 
 - (self)
 
+**Throws:**
+
+- `InvalidArgumentException`: If a request method is invalid
+
 **Example:**
 
 ```
@@ -352,6 +354,10 @@ Adds a redirect. Wildcards can be used in the path.
 
 - (self)
 
+**Throws:**
+
+- `InvalidArgumentException`: If a request method is invalid
+
 **Example:**
 
 ```
@@ -386,7 +392,7 @@ Returns array of defined redirects.
 
 Adds a defined route. Wildcards can be used in the path.
 
-Destinations can be a callable function, a named route,  a file, or a `$class->method()`. 
+Destinations can be a callable, a named route, a file, or a public class method (see [dispatchTo](#dispatchto)).
 Each route can have its own predefined parameter(s), and parameters can also be defined dynamically by a "wildcard".
 
 **Parameters:**
@@ -400,11 +406,15 @@ Each route can have its own predefined parameter(s), and parameters can also be 
 **NOTE:** 
 Names should not be assigned to routes which include wildcards in the path.
 Named routes are only intended to define specific URL's.
-Named route names must be unique, as names which already exist are overwritten.
+Route names must be unique (see [named routes](#named-routes)).
 
 **Returns:**
 
 - (self)
+
+**Throws:**
+
+- `InvalidArgumentException`: If a request method is invalid, or the name is already used by a different host and path
 
 **Example:**
 
@@ -759,6 +769,10 @@ This is helpful when wanting to reference a URL that is not defined as a route.
 
 - (self)
 
+**Throws:**
+
+- `InvalidArgumentException`: If the name is already used by a different host and path
+
 **Example:**
 
 ```
@@ -808,7 +822,7 @@ Automatically replaces wildcards with resolved parameters.
 
 **Description:**
 
-Resolves the incoming HTTP request by searching for a matching redirect, route, automapped location, or fallback.
+Resolves the incoming HTTP request by searching for a matching redirect, route, or fallback.
 Destination-specific parameters will overwrite global parameters of the same key.
 
 The returned array consists of the following keys:
@@ -820,12 +834,11 @@ The returned array consists of the following keys:
 
 The destination will vary based on the type:
 
-| type       | destination      |
-|------------|------------------|
-| `redirect` | URL              |
-| `route`    | Defined route    |
-| `automap`  | `Class:method`   |
-| `fallback` | Defined callback |
+| type       | destination          |
+|------------|----------------------|
+| `redirect` | URL                  |
+| `route`    | Defined destination  |
+| `fallback` | Defined destination  |
 
 A `DispatchException` will be thrown if the request is unable to be resolved.
 
@@ -845,6 +858,9 @@ Resolves and dispatches the incoming HTTP request.
 
 Destination-specific parameters will overwrite global parameters of the same key.
 
+If the request resolves to a redirect, the redirect response is sent and `true` is returned.
+Script execution is not stopped, so return early when `true` is returned if nothing else should run.
+
 **Parameters:**
 
 - `$params = []` (array): Global parameters to pass to all destinations 
@@ -860,19 +876,17 @@ Destination-specific parameters will overwrite global parameters of the same key
 **Example:**
 
 ```
+use Bayfront\HttpRequest\Request;
 use Bayfront\RouteIt\DispatchException;
 use Bayfront\RouteIt\Router;
 
 $options = [
-    'automapping_enabled' => false,
-    'automapping_namespace' => '',
-    'automapping_route_prefix' => '',
     'class_namespace' => '',
     'files_root_path' => '',
     'force_lowercase_url' => false
 ];
 
-$router = new Router($options);
+$router = new Router(new Request(), $options);
 
 // Add routes here
 
@@ -891,7 +905,13 @@ try {
 
 Dispatches to a specific destination.
 
-Destinations can be a callable function, a named route, a file, or a `$class->method()`.
+Destinations can be:
+
+- A callable which is not a string: a `Closure`, a first-class callable (e.g. `strtoupper(...)`), an `[$object, 'method']` array, or an invokable object.
+  Strings are never treated as callables, so a named route can never be mistaken for a PHP function.
+- A named route. A `DispatchException` is thrown if the named route has no destination (it was added using [addNamedRoute](#addnamedroute)), or if named routes refer to each other in a loop.
+- A file, prefixed with `@`, relative to the `files_root_path` option.
+- A public, non-magic method of a class, as `Class:method`. The class is prefixed with the `class_namespace` option (unless it already begins with it), and must be instantiable without constructor arguments.
 
 **Parameters:**
 
@@ -924,7 +944,7 @@ try {
 
 Dispatches to fallback for current request method, or throws exception.
 
-Fallback-specific parameters defined using the `addFallback` method will overwrite these parameters of the same key.
+Fallback-specific parameters defined using the `addFallback` method will overwrite these parameters of the same key, as with [resolve](#resolve) and [dispatch](#dispatch).
 
 **Parameters:**
 
@@ -954,12 +974,14 @@ try {
 
 **Description:**
 
-Redirects to a given URL using a given status code.
+Sends a redirect response to a given URL using a given `3xx` status code.
+
+Script execution is not stopped after the response is sent.
 
 **Parameters:**
 
 - `$url` (string): Fully qualified URL
-- `$status = 302`: HTTP status code to return
+- `$status = 302`: HTTP `3xx` status code to return
 
 **Returns:**
 
@@ -974,7 +996,7 @@ Redirects to a given URL using a given status code.
 ```
 try {
 
-    $router->redirect('https://www.example.com);
+    $router->redirect('https://www.example.com');
 
 } catch (DispatchException $e) {
     die($e->getMessage());

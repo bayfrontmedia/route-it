@@ -6,6 +6,8 @@ use Bayfront\ArrayHelpers\Arr;
 use Bayfront\HttpRequest\Request;
 use Bayfront\HttpResponse\InvalidStatusCodeException;
 use Bayfront\HttpResponse\Response;
+use InvalidArgumentException;
+use ReflectionClass;
 
 class Router
 {
@@ -29,9 +31,6 @@ class Router
         $this->response = new Response();
 
         $default_options = [
-            'automapping_enabled' => false,
-            'automapping_namespace' => '',
-            'automapping_route_prefix' => '',
             'class_namespace' => '',
             'files_root_path' => '',
             'force_lowercase_url' => false
@@ -39,17 +38,9 @@ class Router
 
         // Overwrite default option values when defined
 
-        $this->options = Arr::only(array_merge($default_options, $options), [
-            'automapping_enabled',
-            'automapping_namespace',
-            'automapping_route_prefix',
-            'class_namespace',
-            'files_root_path',
-            'force_lowercase_url']);
+        $this->options = Arr::only(array_merge($default_options, $options), array_keys($default_options));
 
         // Sanitize paths
-
-        $this->options['automapping_route_prefix'] = $this->sanitizePath($this->options['automapping_route_prefix']);
 
         $this->options['files_root_path'] = $this->sanitizePath($this->options['files_root_path'], false);
 
@@ -94,6 +85,11 @@ class Router
     private array $named_wildcards = [];
 
     /**
+     * Location of each route name: [name => [host, path]].
+     */
+    private array $route_names = [];
+
+    /**
      * Compiled route paths used for wildcard matching, by route path.
      */
     private array $compiled_routes = [];
@@ -109,6 +105,22 @@ class Router
     private const SEG_ANY = 4; // *
     private const SEG_CATCH_ALL = 5; // **
     private const SEG_OPTIONAL = 6; // ?
+
+    /**
+     * Valid request methods, including "ANY", as keys.
+     */
+    private const VALID_METHODS = [
+        self::METHOD_ANY => true,
+        Request::METHOD_CONNECT => true,
+        Request::METHOD_DELETE => true,
+        Request::METHOD_GET => true,
+        Request::METHOD_HEAD => true,
+        Request::METHOD_OPTIONS => true,
+        Request::METHOD_PATCH => true,
+        Request::METHOD_POST => true,
+        Request::METHOD_PUT => true,
+        Request::METHOD_TRACE => true
+    ];
 
     /**
      * Invalidates caches which depend on the defined routes.
@@ -156,24 +168,77 @@ class Router
     }
 
     /**
-     * Returns a valid request method, including "ANY".
-     * Defaults to "GET" if invalid.
+     * Returns a valid request method in uppercase, including "ANY".
      *
      * @param string $method
      * @return string
+     * @throws InvalidArgumentException
      */
     protected function validateMethod(string $method): string
     {
 
-        if (strtoupper($method) == self::METHOD_ANY) {
-            return self::METHOD_ANY;
+        if (isset(self::VALID_METHODS[$method])) { // Already valid and uppercase
+            return $method;
         }
 
-        if (!$this->request->isValidMethod($method)) {
-            return $this->request::METHOD_GET;
+        $method = strtoupper($method);
+
+        if (isset(self::VALID_METHODS[$method])) {
+            return $method;
         }
 
-        return $method;
+        throw new InvalidArgumentException('Invalid request method: ' . $method);
+
+    }
+
+    /**
+     * Registers the location of a route name, ensuring each name is only used by one path.
+     *
+     * The same name may be used by the same host and path for multiple request methods.
+     *
+     * @param string $name
+     * @param string $host
+     * @param string $path
+     * @return void
+     * @throws InvalidArgumentException
+     */
+    private function registerRouteName(string $name, string $host, string $path): void
+    {
+
+        if (isset($this->route_names[$name])) {
+
+            [$existing_host, $existing_path] = $this->route_names[$name];
+
+            if (($existing_host !== $host || $existing_path !== $path) && $this->routeNameExistsAt($name, $existing_host, $existing_path)) {
+                throw new InvalidArgumentException('Route name already exists: ' . $name);
+            }
+
+        }
+
+        $this->route_names[$name] = [$host, $path];
+
+    }
+
+    /**
+     * Does a route name still exist at a given host and path (it may have been overwritten).
+     *
+     * @param string $name
+     * @param string $host
+     * @param string $path
+     * @return bool
+     */
+    private function routeNameExistsAt(string $name, string $host, string $path): bool
+    {
+
+        foreach ($this->routes as $hosts) {
+
+            if (($hosts[$host][$path]['name'] ?? null) === $name) {
+                return true;
+            }
+
+        }
+
+        return false;
 
     }
 
@@ -287,13 +352,14 @@ class Router
      * @param mixed $destination
      * @param array $params (Parameters to pass to the destination)
      * @return self
+     * @throws InvalidArgumentException
      */
     public function addFallback(array|string $methods, mixed $destination, array $params = []): self
     {
 
-        foreach ((array)$methods as $method) {
+        foreach (array_map([$this, 'validateMethod'], (array)$methods) as $method) {
 
-            $this->fallbacks[$this->validateMethod($method)] = [
+            $this->fallbacks[$method] = [
                 'destination' => $destination,
                 'params' => $params
             ];
@@ -331,6 +397,7 @@ class Router
      * @param string $destination (Can be an internal path or fully qualified URL)
      * @param int $status (HTTP status code used with the redirect)
      * @return self
+     * @throws InvalidArgumentException
      */
     public function addRedirect(array|string $methods, string $path, string $destination, int $status = 302): self
     {
@@ -347,9 +414,9 @@ class Router
 
         $full_path = $this->getRoutePrefix() . $this->sanitizePath($path);
 
-        foreach ((array)$methods as $method) {
+        foreach (array_map([$this, 'validateMethod'], (array)$methods) as $method) {
 
-            $this->redirects[$this->validateMethod($method)][$this->getHost()][$full_path] = $redirect;
+            $this->redirects[$method][$this->getHost()][$full_path] = $redirect;
 
             $this->redirects_sorted = false;
 
@@ -383,9 +450,8 @@ class Router
      * Each route can have its own predefined parameter(s), and parameters can also be defined dynamically by a
      * "wildcard".
      *
-     * NOTE: Names should not be assigned to routes which include wildcards in the path. Named routes are only
-     * intended to define specific URLs. Named route names must be unique, as names which already exist are
-     * overwritten.
+     * Route names must be unique. An InvalidArgumentException is thrown if a name is already used by a
+     * different host and path.
      *
      * @param array|string $methods (Request method(s) for which this route is valid, or "ANY")
      * @param string $path (Request path)
@@ -393,6 +459,7 @@ class Router
      * @param array $params (Parameters to pass to the destination)
      * @param string|null $name (An optional name to assign to this route)
      * @return self
+     * @throws InvalidArgumentException
      */
     public function addRoute(array|string $methods, string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
@@ -408,8 +475,20 @@ class Router
 
         $full_path = $this->getRoutePrefix() . $this->sanitizePath($path);
 
-        foreach ((array)$methods as $method) {
-            $this->routes[$this->validateMethod($method)][$this->getHost()][$full_path] = $route;
+        // Validate all methods before adding any
+
+        if (is_string($methods)) {
+            $valid_methods = [$this->validateMethod($methods)];
+        } else {
+            $valid_methods = array_map([$this, 'validateMethod'], $methods);
+        }
+
+        if (NULL !== $name) {
+            $this->registerRouteName($name, $this->getHost(), $full_path);
+        }
+
+        foreach ($valid_methods as $method) {
+            $this->routes[$method][$this->getHost()][$full_path] = $route;
         }
 
         if ($this->routes_sorted || null !== $this->named_index) { // Only invalidate when something is cached
@@ -586,14 +665,22 @@ class Router
      * Because this key does not match any valid request method, these values will always
      * be ignored when getting normal routes.
      *
+     * Route names must be unique. An InvalidArgumentException is thrown if a name is already used by a
+     * different host and path.
+     *
      * @param string $path (Request path)
      * @param string $name (Name to assign to this route)
      * @return self
+     * @throws InvalidArgumentException
      */
     function addNamedRoute(string $path, string $name): self
     {
 
-        $this->routes['named_routes'][$this->getHost()][$this->getRoutePrefix() . $this->sanitizePath($path)]['name'] = $name;
+        $full_path = $this->getRoutePrefix() . $this->sanitizePath($path);
+
+        $this->registerRouteName($name, $this->getHost(), $full_path);
+
+        $this->routes['named_routes'][$this->getHost()][$full_path]['name'] = $name;
         $this->routesChanged();
         return $this;
 
@@ -762,7 +849,7 @@ class Router
     }
 
     /**
-     * Resolves the incoming HTTP request by searching for a matching redirect, route, automapped location, or fallback.
+     * Resolves the incoming HTTP request by searching for a matching redirect, route, or fallback.
      * Destination-specific parameters will overwrite global parameters of the same key.
      *
      * The returned array consists of the following keys:
@@ -775,9 +862,8 @@ class Router
      * The destination will vary based on type:
      *
      * - redirect: URL
-     * - route: Defined route
-     * - automap: Class:method
-     * - fallback: Defined callback
+     * - route: Defined destination
+     * - fallback: Defined destination
      *
      * A DispatchException will be thrown if the request is unable to be resolved.
      *
@@ -792,7 +878,9 @@ class Router
 
         // -------------------- Force lowercase --------------------
 
-        if ($this->options['force_lowercase_url'] && $this_request[$this->request::PART_URL] !== strtolower($this_request[$this->request::PART_URL])) {
+        if ($this->options['force_lowercase_url']
+            && $this_request[$this->request::PART_URL] !== strtolower($this_request[$this->request::PART_URL])
+            && $this->isDefinedHost(strtolower($this_request[$this->request::PART_HOST]))) {
 
             $redirect_url = strtolower($this_request[$this->request::PART_URL]);
 
@@ -855,38 +943,6 @@ class Router
 
         }
 
-        // -------------------- Check automap --------------------
-
-        if (true === $this->options['automapping_enabled']) {
-
-            $automap = $this->getAutomapDestination($this_request);
-
-            if (!empty($automap)) { // A valid automap destination was found
-
-                /*
-                 * $automap array keys:
-                 * class
-                 * method
-                 * id (optional)
-                 */
-
-                if (isset($automap['id'])) {
-                    $params['id'] = $automap['id'];
-                }
-
-                $this->resolved_params = $params;
-
-                return [
-                    'type' => 'automap',
-                    'destination' => $automap['class'] . ':' . $automap['method'],
-                    'status' => 200,
-                    'params' => $params
-                ];
-
-            }
-
-        }
-
         // -------------------- Fallback --------------------
 
         $fallback = $this->getFallback($this_request[$this->request::PART_METHOD]);
@@ -902,7 +958,7 @@ class Router
 
         $return['type'] = 'fallback';
         $return['status'] = 404;
-        $return['params'] = array_merge($return['params'], $params);
+        $return['params'] = array_merge($params, $return['params']); // Destination parameters overwrite global parameters
 
         $this->resolved_params = $return['params'];
 
@@ -914,6 +970,7 @@ class Router
      * Resolves and dispatches the incoming HTTP request.
      *
      * Destination-specific parameters will overwrite global parameters of the same key.
+     * If the request resolves to a redirect, the redirect response is sent and true is returned.
      *
      * @param array $params (Global parameters to pass to all destinations)
      * @return mixed
@@ -937,8 +994,7 @@ class Router
 
                 return $this->dispatchTo($resolve['destination'] ?? '', $resolve['params'] ?? []);
 
-            case 'route':
-            case 'automap': // Status is irrelevant
+            case 'route': // Status is irrelevant
 
                 return $this->dispatchTo($resolve['destination'] ?? '', $resolve['params'] ?? []);
 
@@ -951,7 +1007,14 @@ class Router
     /**
      * Dispatches to a specific destination
      *
-     * Destinations can be a callable function, a named route, a file, or a $class->method()
+     * Destinations can be:
+     *
+     * - A callable which is not a string (Closure, first-class callable, [object, 'method'] array, or invokable object)
+     * - A named route
+     * - A file, prefixed with "@", relative to the "files_root_path" option
+     * - A public method of a class, as "Class:method"
+     *
+     * Strings are never treated as callables, so a named route can never be mistaken for a function.
      *
      * @param mixed $destination
      * @param array $params (Parameters to pass to the destination)
@@ -960,10 +1023,24 @@ class Router
      */
     public function dispatchTo(mixed $destination, array $params = []): mixed
     {
+        return $this->dispatchToDestination($destination, $params, []);
+    }
 
-        // If callable
+    /**
+     * Dispatches to a specific destination, tracking named routes already followed to prevent loops.
+     *
+     * @param mixed $destination
+     * @param array $params
+     * @param array $followed_names (Named routes already followed, as keys)
+     * @return mixed
+     * @throws DispatchException
+     */
+    private function dispatchToDestination(mixed $destination, array $params, array $followed_names): mixed
+    {
 
-        if (is_callable($destination)) {
+        // If callable (strings are never treated as callables)
+
+        if (!is_string($destination) && is_callable($destination)) {
 
             $this->resolved_params = $params;
 
@@ -971,13 +1048,9 @@ class Router
 
         }
 
-        // Remaining destinations must be strings
-
-        if (is_array($destination) || is_object($destination)) {
+        if (!is_string($destination)) {
             throw new DispatchException('Unable to dispatch: invalid destination');
         }
-
-        $destination = (string)$destination;
 
         // If to a named route
 
@@ -985,9 +1058,19 @@ class Router
 
         if (isset($named_routes[$destination])) {
 
+            if (!array_key_exists('destination', $named_routes[$destination])) { // Added using addNamedRoute
+                throw new DispatchException('Unable to dispatch: named route has no destination (' . $destination . ')');
+            }
+
+            if (isset($followed_names[$destination])) {
+                throw new DispatchException('Unable to dispatch: named route loop (' . $destination . ')');
+            }
+
+            $followed_names[$destination] = true;
+
             $this->resolved_params = $named_routes[$destination]['params'];
 
-            return $this->dispatchTo($named_routes[$destination]['destination'], $named_routes[$destination]['params']);
+            return $this->dispatchToDestination($named_routes[$destination]['destination'], $named_routes[$destination]['params'], $followed_names);
 
         }
 
@@ -1007,7 +1090,7 @@ class Router
 
             }
 
-            throw new DispatchException('Unable to dispatch: file does not exist (' . $file . ')');
+            throw new DispatchException('Unable to dispatch: file does not exist (' . $destination . ')');
 
         }
 
@@ -1018,31 +1101,46 @@ class Router
         if (isset($loc[1])) { // Dispatch to Class:method
 
             if ($this->options['class_namespace'] == '' || str_starts_with($loc[0], $this->options['class_namespace'])) {
-
                 $class_name = $loc[0];
-
             } else {
-
                 $class_name = $this->options['class_namespace'] . '\\' . $loc[0];
-
             }
 
             $method = $loc[1];
 
-            if (class_exists($class_name) && method_exists($class_name, $method)) {
+            /*
+             * Only valid class and method names are checked, to avoid passing arbitrary
+             * strings to the autoloader.
+             *
+             * Do not throw an exception if the class does not exist, as the colon may otherwise be a valid part
+             * of the destination, and since there are no more possible destinations, an exception is about to be
+             * thrown anyway.
+             */
 
-                $class = new $class_name();
+            if (preg_match('/^\\\\?[A-Za-z_][A-Za-z0-9_]*(\\\\[A-Za-z_][A-Za-z0-9_]*)*$/', $class_name)
+                && preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $method)
+                && class_exists($class_name)) {
+
+                $class = new ReflectionClass($class_name);
+
+                if (!$class->isInstantiable()
+                    || ($class->getConstructor()?->getNumberOfRequiredParameters() ?? 0) > 0) {
+                    throw new DispatchException('Unable to dispatch: class cannot be instantiated without arguments (' . $class_name . ')');
+                }
+
+                if (!$class->hasMethod($method)
+                    || !$class->getMethod($method)->isPublic()
+                    || str_starts_with($method, '__')) {
+                    throw new DispatchException('Unable to dispatch: method is not a public, non-magic method (' . $class_name . ':' . $method . ')');
+                }
+
+                $instance = $class->newInstance();
 
                 $this->resolved_params = $params;
 
-                return $class->$method($params);
+                return $instance->$method($params);
 
             }
-
-            /*
-             * Do not throw exception here as the semicolon may otherwise be a valid part of the destination,
-             * and since there are no more possible destinations, an exception is about to be thrown anyway.
-             */
 
         }
 
@@ -1139,10 +1237,12 @@ class Router
     }
 
     /**
-     * Redirects to a given URL using a given status code.
+     * Sends a redirect response to a given URL using a given status code.
+     *
+     * Script execution is not stopped after the response is sent.
      *
      * @param string $url (Fully qualified URL)
-     * @param int $status (HTTP status code to return)
+     * @param int $status (HTTP 3xx status code to return)
      * @return void
      * @throws DispatchException
      */
@@ -1153,9 +1253,20 @@ class Router
             throw new DispatchException('Unable to redirect: cannot redirect to self (' . $url . ')');
         }
 
+        if ($status < 300 || $status > 399) {
+            throw new DispatchException('Unable to redirect: invalid status code (' . $status . ')');
+        }
+
+        /*
+         * The status code is set here, as Response::redirect does not send it,
+         * and stops script execution.
+         */
+
         try {
 
-            $this->response->redirect($url, $status);
+            $this->response->reset()->setStatusCode($status)->setHeaders([
+                'Location' => $url
+            ])->send();
 
         } catch (InvalidStatusCodeException $e) {
 
@@ -1166,71 +1277,35 @@ class Router
     }
 
     /**
-     * Searches for a valid automap destination for this request
+     * Is a host one which routes, redirects or host aliases are defined for.
      *
-     * @param array $this_request
-     * @return array
+     * @param string $host (Lowercase)
+     * @return bool
      */
-    protected function getAutomapDestination(array $this_request): array
+    private function isDefinedHost(string $host): bool
     {
 
-        if (str_starts_with($this_request[$this->request::PART_PATH], $this->options['automapping_route_prefix'])) {
+        if ($host === '') {
+            return false;
+        }
 
-            $segments = explode('/', trim(str_replace($this->options['automapping_route_prefix'], '', $this_request[$this->request::PART_PATH]), '/'));
+        if (isset($this->host_aliases[$host])) {
+            return true;
+        }
 
-            /*
-             * For the time being, automapping will only work for URLs with no more than
-             * three segments, ie: class/method/id
-             */
+        foreach ([$this->routes, $this->redirects] as $defined) {
 
-            if (!isset($segments[3])) { // No more than 3 segments
+            foreach ($defined as $hosts) {
 
-                /*
-                 * As tested, this performs a case-insensitive search for the class,
-                 * however in certain environments, there is a chance the class would not be
-                 * found should this perform a case-sensitive search.
-                 */
-
-                if (isset($segments[0]) && $segments[0] != '') {
-                    $class = $segments[0];
-                } else {
-                    $class = 'Home';
-                }
-
-                if ($this->options['automapping_namespace'] == '') {
-                    $class_name = $class;
-                } else {
-                    $class_name = $this->options['automapping_namespace'] . '\\' . $class;
-                }
-
-                if (class_exists($class_name)) {
-
-                    $method = $segments[1] ?? 'index';
-
-                    if (method_exists($class_name, $method)) {
-
-                        $return = [
-                            'class' => $class_name,
-                            'method' => $method,
-                        ];
-
-                        if (isset($segments[2])) {
-
-                            $return['id'] = $segments[2];
-
-                        }
-
-                        return $return;
-
-                    }
-
+                if (isset($hosts[$host])) {
+                    return true;
                 }
 
             }
 
         }
 
-        return []; // No matching destination
+        return false;
 
     }
 
@@ -1276,7 +1351,23 @@ class Router
             return [];
         }
 
-        $request_path = $this->sanitizePath($this_request[$this->request::PART_PATH] ?? '');
+        /*
+         * Request path segments are URL-decoded after splitting, so an encoded slash (%2F)
+         * remains part of its segment. Matching is case-insensitive, but wildcard values
+         * keep their original case.
+         */
+
+        $request_segments = array_map('rawurldecode', explode('/', trim((string)($this_request[$this->request::PART_PATH] ?? ''), '/')));
+
+        $request_path = implode('/', $request_segments);
+
+        if ($request_path !== '') {
+            $request_path = '/' . strtolower($request_path);
+        }
+
+        // An exact match is impossible if a decoded segment contains a slash
+
+        $exact_match_possible = count($request_segments) === substr_count($request_path, '/') || $request_path === '';
 
         /*
          * Routes defined for the request host take precedence over routes
@@ -1301,13 +1392,13 @@ class Router
 
                 // Check for exact match
 
-                if (isset($paths[$request_path])) {
+                if ($exact_match_possible && isset($paths[$request_path])) {
                     return $paths[$request_path];
                 }
 
                 // Check for wildcard match
 
-                $matching_route = $this->getWildcardMatch($paths, $request_path);
+                $matching_route = $this->getWildcardMatch($paths, $request_segments);
 
                 if (!empty($matching_route)) {
                     return $matching_route;
@@ -1429,14 +1520,18 @@ class Router
     /**
      * Searches an array of routes (path => route settings) for a wildcard match.
      *
+     * Static segments are compared case-insensitively, and wildcard values keep their original case.
+     *
      * @param array $route_arr
-     * @param array $request_segments
+     * @param array $request_segments (URL-decoded request path segments)
      * @return array
      */
     private function matchCompiledRoutes(array $route_arr, array $request_segments): array
     {
 
         $request_count = count($request_segments);
+
+        $lowercase_segments = array_map('strtolower', $request_segments);
 
         foreach ($route_arr as $route => $route_settings) { // For each route on array
 
@@ -1451,7 +1546,7 @@ class Router
                 continue;
             }
 
-            if (null !== $compiled['first'] && $compiled['first'] != $request_segments[0]) { // First static segment does not match
+            if (null !== $compiled['first'] && $compiled['first'] != $lowercase_segments[0]) { // First static segment does not match
                 continue;
             }
 
@@ -1489,7 +1584,7 @@ class Router
 
                     case self::SEG_STATIC:
 
-                        if ($value != $segment) {
+                        if ($value != $lowercase_segments[$k]) {
                             continue 3; // This route does not match - continue to next route
                         }
 
@@ -1583,10 +1678,10 @@ class Router
     }
 
     /**
-     * Compares a defined route with the current request path
+     * Compares defined routes with the current request path segments
      * looking for wildcard matches, and adding them as parameters.
      *
-     * NOTE: Parameters can only be passed to a route, not a redirect
+     * Wildcard values are URL-decoded and keep their original case.
      *
      * Valid wildcard syntax:
      *
@@ -1597,13 +1692,13 @@ class Router
      *      ** = Everything else that may exist on the request path (catch-all)
      *      ? = Optionally existing in this segment of the request (can only be used at the last segment)
      *
-     * @param $route_arr array
-     * @param $request_path string
+     * @param array $route_arr (path => route settings)
+     * @param array $request_segments (URL-decoded request path segments)
      * @return array
      */
-    protected function getWildcardMatch(array $route_arr, string $request_path): array
+    protected function getWildcardMatch(array $route_arr, array $request_segments): array
     {
-        return $this->matchCompiledRoutes($route_arr, explode('/', trim($request_path, '/')));
+        return $this->matchCompiledRoutes($route_arr, $request_segments);
     }
 
     private array $resolved_params = [];

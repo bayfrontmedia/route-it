@@ -20,6 +20,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Updated minimum PHP version to 8.4
 - Updated dependencies:
   - `bayfrontmedia/php-http-request` to `^4.0`
+- The constructor requires a `Bayfront\HttpRequest\Request` instance as its first argument
+- Removed the leading underscore from protected method names
+- Adding a route, redirect or fallback with an invalid request method throws an `InvalidArgumentException`,
+  instead of using `GET`
+- Adding a route name which is already used by a different host and path throws an `InvalidArgumentException`,
+  instead of overwriting it
+- Wildcard values keep the case used in the request, and are URL-decoded (`rawurldecode`) per path segment.
+  Paths are still matched case-insensitively
+- `getWildcardMatch` accepts an array of request path segments instead of a path string
+- Strings are never treated as callable destinations. Use a closure, first-class callable, array callable
+  or invokable object instead
+- Fallback parameters overwrite global parameters in `resolve` and `dispatch`, consistent with routes and
+  `dispatchToFallback`
+- `redirect` and `dispatch` no longer stop script execution after sending a redirect response
+- `force_lowercase_url` only redirects requests for a host which routes, redirects or host aliases are defined for
+
+### Removed
+
+- Removed automapping, including the `automapping_enabled`, `automapping_namespace` and
+  `automapping_route_prefix` options
+
+### Fixed
+
+- Fixed routes, redirects and fallbacks added with a lowercase request method never matching
+- Fixed redirects always being sent with a `302` status code, instead of the defined status code
+- Fixed `dispatchTo` throwing a `TypeError` for a named route added using `addNamedRoute`,
+  and looping indefinitely when named routes refer to each other
+- Fixed request paths containing only slashes (e.g. `//`) not matching the root route
+
+### Security
+
+- `force_lowercase_url` no longer redirects to a host sent by the client which is not defined
+- `Class:method` destinations are only dispatched to public, non-magic methods of instantiable classes,
+  and only valid class and method names are passed to the autoloader
+- `DispatchException` messages no longer include the absolute path of a missing file
 
 ## [3.2.0] - 2026.11.30
 
