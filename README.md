@@ -128,6 +128,7 @@ Wildcards include:
 - `alpha`: Any alphabetic characters in this segment of the request (see [ctype_alpha](https://www.php.net/manual/en/function.ctype-alpha.php))
 - `num`: Any numeric characters in this segment of the request (see [ctype_digit](https://www.php.net/manual/en/function.ctype-digit.php))
 - `alphanum`: Any alphanumeric characters in this segment of the request (see [ctype_alnum](https://www.php.net/manual/en/function.ctype-alnum.php))
+- `uuid`: A UUID in this segment of the request (8-4-4-4-12 hexadecimal characters, any version and case)
 - `**`: Everything else that may exist on the request path (catch-all)
 - `?`: Optionally existing in this segment of the request (can only be used at the last segment)
 

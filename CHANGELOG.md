@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added PHPUnit tests and PHPStan (level 9) static analysis, run using `composer test` and `composer analyse`,
   and a GitHub workflow running them for pushes and pull requests to `master`
 - Added array shapes to docblocks
+- Added `uuid` wildcard type, matching a UUID of any version (8-4-4-4-12 hexadecimal characters, case-insensitive)
 - Added `RouteItException` base exception class, with `RouteDefinitionException` and `DispatchException` extending it
 
 ### Changed

@@ -127,6 +127,7 @@ class Router
     private const SEG_ANY = 4; // *
     private const SEG_CATCH_ALL = 5; // **
     private const SEG_OPTIONAL = 6; // ?
+    private const SEG_UUID = 7;
 
     /**
      * Valid request methods, including "ANY", as keys.
@@ -1475,6 +1476,7 @@ class Router
                 'alpha' => self::SEG_ALPHA,
                 'num' => self::SEG_NUM,
                 'alphanum' => self::SEG_ALPHANUM,
+                'uuid' => self::SEG_UUID,
                 '*' => self::SEG_ANY,
                 '**' => self::SEG_CATCH_ALL,
                 '?' => self::SEG_OPTIONAL,
@@ -1607,6 +1609,18 @@ class Router
 
                         break;
 
+                    case self::SEG_UUID:
+
+                        // Format only (8-4-4-4-12 hexadecimal characters), any version and case
+
+                        if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $segment)) {
+                            continue 3;
+                        }
+
+                        $wildcard_params[$value] = $segment;
+
+                        break;
+
                     case self::SEG_ANY:
 
                         if ($segment === '' || preg_match('/\s/', $segment)) { // Must be non-whitespace
@@ -1676,6 +1690,7 @@ class Router
      *      alpha = Any alphabetic characters in this segment of the request
      *      num = Any numeric characters in this segment of the request
      *      alphanum = Any alphanumeric characters in this segment of the request
+     *      uuid = A UUID in this segment of the request (8-4-4-4-12 hexadecimal characters, any version)
      *      ** = Everything else that may exist on the request path (catch-all)
      *      ? = Optionally existing in this segment of the request (can only be used at the last segment)
      *

@@ -316,6 +316,37 @@ class RouterTest extends TestCase
 
     }
 
+    public function testUuidWildcard(): void
+    {
+
+        $valid = [
+            '0192f4a8-7c3e-7b21-9d4f-3a6e8c1b2d5f', // v7
+            '550E8400-E29B-41D4-A716-446655440000', // v4, uppercase
+            '00000000-0000-0000-0000-000000000000', // Nil
+            'ffffffff-ffff-ffff-ffff-ffffffffffff', // Max
+            '1ec9414c-232a-6b00-b3c8-9e6bdeced846' // v6
+        ];
+
+        foreach ($valid as $uuid) {
+            $this->assertSame(['default' => 'value', 'id' => $uuid], $this->wildcardParams('/u/' . $uuid, '/u/{uuid:id}'), $uuid);
+        }
+
+        $invalid = [
+            '0192f4a8-7c3e-7b21-9d4f-3a6e8c1b2d5', // Too short
+            '0192f4a8-7c3e-7b21-9d4f-3a6e8c1b2d5f0', // Too long
+            '0192f4a87c3e-7b21-9d4f-3a6e8c1b2d5f0', // Misplaced hyphen
+            '0192f4a8-7c3e-7b21-9d4f-3a6e8c1b2d5g', // Not hexadecimal
+            '0192f4a87c3e7b219d4f3a6e8c1b2d5f', // No hyphens
+            '0192f4a8-7c3e-7b21-9d4f-3a6e8c1b2d5f%0A', // Trailing newline
+            '%7B0192f4a8-7c3e-7b21-9d4f-3a6e8c1b2d5f%7D' // Braces
+        ];
+
+        foreach ($invalid as $uuid) {
+            $this->assertSame('fallback', $this->wildcardParams('/u/' . $uuid, '/u/{uuid:id}'), $uuid);
+        }
+
+    }
+
     public function testCatchAllWildcard(): void
     {
 
