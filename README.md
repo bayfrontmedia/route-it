@@ -147,9 +147,7 @@ For examples, see [addRoute](#addroute).
 - [redirect](#redirect)
 - [getResolvedParameters](#getresolvedparameters)
 
-<hr />
-
-### setHost
+## setHost
 
 **Description:**
 
@@ -183,9 +181,7 @@ $router->addRoute('GET', '/login', function () {
 });
 ```
 
-<hr />
-
-### getHost
+## getHost
 
 **Description:**
 
@@ -199,9 +195,7 @@ Retrieves the hostname for defined routes.
 
 - (string)
 
-<hr />
-
-### addHostAlias
+## addHostAlias
 
 **Description:**
 
@@ -246,9 +240,7 @@ $router->get('/users', function () {
 });
 ```
 
-<hr />
-
-### getHostAliases
+## getHostAliases
 
 **Description:**
 
@@ -262,9 +254,7 @@ Returns array of defined host aliases, keyed by alias, with the aliased host as 
 
 - (array)
 
-<hr />
-
-### setRoutePrefix
+## setRoutePrefix
 
 **Description:**
 
@@ -290,9 +280,7 @@ $router->addRoute('GET', '/login', function () {
 });
 ```
 
-<hr />
-
-### getRoutePrefix
+## getRoutePrefix
 
 **Description:**
 
@@ -306,9 +294,7 @@ Retrieves the route prefix for defined routes.
 
 - (string)
 
-<hr />
-
-### addFallback
+## addFallback
 
 **Description:**
 
@@ -335,9 +321,7 @@ $router->addFallback('ANY', function () {
 
 For more destination examples, see [addRoute](#addroute).
 
-<hr />
-
-### getFallbacks
+## getFallbacks
 
 **Description:**
 
@@ -351,9 +335,7 @@ Returns array of defined fallbacks.
 
 - (array)
 
-<hr />
-
-### addRedirect
+## addRedirect
 
 **Description:**
 
@@ -384,9 +366,7 @@ $router->addRedirect('GET', '/documentation', 'https://www.example.com/new-docum
 
 For more path definition examples, see [addRoute](#addroute).
 
-<hr />
-
-### getRedirects
+## getRedirects
 
 **Description:**
 
@@ -400,9 +380,7 @@ Returns array of defined redirects.
 
 - (array)
 
-<hr />
-
-### addRoute
+## addRoute
 
 **Description:**
 
@@ -480,9 +458,7 @@ $router
     ->addRoute('GET', '/class', 'TestClass:index', ['greeting' => 'Hello!']);
 ```
 
-<hr />
-
-### any
+## any
 
 **Description:**
 
@@ -509,9 +485,7 @@ Equivalent of calling `addRoute('ANY'...)`
 $router->any('/customers', 'Controller:anyMethod');
 ```
 
-<hr />
-
-### connect
+## connect
 
 **Description:**
 
@@ -538,9 +512,7 @@ Equivalent of calling `addRoute('CONNECT'...)`
 $router->connect('/customers', 'Controller:connectMethod');
 ```
 
-<hr />
-
-### delete
+## delete
 
 **Description:**
 
@@ -567,9 +539,7 @@ Equivalent of calling `addRoute('DELETE'...)`
 $router->delete('/customers', 'Controller:deleteMethod');
 ```
 
-<hr />
-
-### get
+## get
 
 **Description:**
 
@@ -596,9 +566,7 @@ Equivalent of calling `addRoute('GET'...)`
 $router->get('/customers', 'Controller:getMethod');
 ```
 
-<hr />
-
-### head
+## head
 
 **Description:**
 
@@ -625,9 +593,7 @@ Equivalent of calling `addRoute('HEAD'...)`
 $router->head('/customers', 'Controller:headMethod');
 ```
 
-<hr />
-
-### options
+## options
 
 **Description:**
 
@@ -654,9 +620,7 @@ Equivalent of calling `addRoute('OPTIONS'...)`
 $router->options('/customers', 'Controller:optionsMethod');
 ```
 
-<hr />
-
-### patch
+## patch
 
 **Description:**
 
@@ -683,9 +647,7 @@ Equivalent of calling `addRoute('PATCH'...)`
 $router->patch('/customers', 'Controller:patchMethod');
 ```
 
-<hr />
-
-### post
+## post
 
 **Description:**
 
@@ -712,9 +674,7 @@ Equivalent of calling `addRoute('POST'...)`
 $router->post('/customers', 'Controller:postMethod');
 ```
 
-<hr />
-
-### put
+## put
 
 **Description:**
 
@@ -741,9 +701,7 @@ Equivalent of calling `addRoute('PUT'...)`
 $router->put('/customers', 'Controller:putMethod');
 ```
 
-<hr />
-
-### trace
+## trace
 
 **Description:**
 
@@ -770,9 +728,7 @@ Equivalent of calling `addRoute('TRACE'...)`
 $router->trace('/customers', 'Controller:traceMethod');
 ```
 
-<hr />
-
-### getRoutes
+## getRoutes
 
 **Description:**
 
@@ -786,9 +742,7 @@ Returns array of defined routes.
 
 - (array)
 
-<hr />
-
-### addNamedRoute
+## addNamedRoute
 
 **Description:**
 
@@ -816,9 +770,7 @@ $router->addNamedRoute('/assets/css', 'css');
 echo $router->getNamedRoute('login'); 
 ```
 
-<hr />
-
-### getNamedRoutes
+## getNamedRoutes
 
 **Description:**
 
@@ -834,9 +786,7 @@ Automatically replaces wildcards with resolved parameters.
 
 - (array)
 
-<hr />
-
-### getNamedRoute
+## getNamedRoute
 
 **Description:**
 
@@ -854,9 +804,7 @@ Automatically replaces wildcards with resolved parameters.
 
 - (string)
 
-<hr />
-
-### resolve
+## resolve
 
 **Description:**
 
@@ -889,9 +837,7 @@ A `DispatchException` will be thrown if the request is unable to be resolved.
 
 - (array)
 
-<hr />
-
-### dispatch
+## dispatch
 
 **Description:**
 
@@ -1035,9 +981,7 @@ try {
 }
 ```
 
-<hr />
-
-### getResolvedParameters
+## getResolvedParameters
 
 **Description:**
 
