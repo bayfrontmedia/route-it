@@ -2,26 +2,32 @@
 
 namespace Bayfront\RouteIt;
 
-use Bayfront\ArrayHelpers\Arr;
 use Bayfront\HttpRequest\Request;
 use Bayfront\HttpResponse\InvalidStatusCodeException;
 use Bayfront\HttpResponse\Response;
 use InvalidArgumentException;
 use ReflectionClass;
 
+/**
+ * @phpstan-type RouteEntry array{destination?: mixed, params?: array<mixed>, name?: string, status?: int, internal?: bool}
+ * @phpstan-type CompiledRoute array{raw?: list<string>, count: int, flexible: bool, first: string|null, segments: list<array{int, string}>|null}
+ */
 class Router
 {
 
     protected Request $request;
     protected Response $response;
 
+    /**
+     * @var array{class_namespace: string, files_root_path: string}
+     */
     protected array $options;
 
     /**
      * Router constructor
      *
      * @param Request $request
-     * @param array $options
+     * @param array{class_namespace?: string, files_root_path?: string} $options
      */
 
     public function __construct(Request $request, array $options)
@@ -30,19 +36,12 @@ class Router
         $this->request = $request;
         $this->response = new Response();
 
-        $default_options = [
-            'class_namespace' => '',
-            'files_root_path' => '',
-            'force_lowercase_url' => false
+        // Unknown options are ignored
+
+        $this->options = [
+            'class_namespace' => $options['class_namespace'] ?? '',
+            'files_root_path' => $this->sanitizePath($options['files_root_path'] ?? '')
         ];
-
-        // Overwrite default option values when defined
-
-        $this->options = Arr::only(array_merge($default_options, $options), array_keys($default_options));
-
-        // Sanitize paths
-
-        $this->options['files_root_path'] = $this->sanitizePath($this->options['files_root_path'], false);
 
     }
 
@@ -52,15 +51,32 @@ class Router
 
     /**
      * Host aliases: [alias => host].
+     *
+     * @var array<string, string>
      */
     protected array $host_aliases = [];
 
     protected string $route_prefix = '';
 
+    /**
+     * Routes: [method => [host => [path => route]]].
+     *
+     * @var array<string, array<string, array<string, array{destination?: mixed, params?: array<mixed>, name?: string}>>>
+     */
     protected array $routes = [];
 
+    /**
+     * Redirects: [method => [host => [path => redirect]]].
+     *
+     * @var array<string, array<string, array<string, array{destination: string, status: int, internal?: bool}>>>
+     */
     protected array $redirects = [];
 
+    /**
+     * Fallbacks: [method => fallback].
+     *
+     * @var array<string, array{destination: mixed, params: array<mixed>}>
+     */
     protected array $fallbacks = [];
 
     private bool $routes_sorted = true;
@@ -71,6 +87,8 @@ class Router
 
     /**
      * Cached named route index (null when it needs to be rebuilt).
+     *
+     * @var array<string, array{destination?: mixed, params?: array<mixed>, url: string}>|null
      */
     private ?array $named_index = null;
 
@@ -81,16 +99,22 @@ class Router
 
     /**
      * Wildcards existing in each named route URL, by route name: [wildcard => param name].
+     *
+     * @var array<string, array<string, string>>
      */
     private array $named_wildcards = [];
 
     /**
      * Location of each route name: [name => [host, path]].
+     *
+     * @var array<string, array{string, string}>
      */
     private array $route_names = [];
 
     /**
      * Compiled route paths used for wildcard matching, by route path.
+     *
+     * @var array<string, CompiledRoute>
      */
     private array $compiled_routes = [];
 
@@ -146,21 +170,17 @@ class Router
     /**
      * Ensures consistent path syntax
      *
-     * Returned paths will always start with and never end with a forward slash
+     * Returned paths will always start with and never end with a forward slash.
+     * Paths are case-sensitive, so their case is not changed.
      *
      * @param string $path
-     * @param bool $lowercase
      * @return string
      */
-    protected function sanitizePath(string $path, bool $lowercase = true): string
+    protected function sanitizePath(string $path): string
     {
 
         if ($path === '/' || $path === '') {
             return '';
-        }
-
-        if (true === $lowercase) {
-            return '/' . strtolower(trim($path, '/'));
         }
 
         return '/' . trim($path, '/');
@@ -243,7 +263,7 @@ class Router
     }
 
     /**
-     * Sets the hostname for defined routes
+     * Sets the hostname for defined routes.
      *
      * @param string $host
      * @return self
@@ -255,7 +275,7 @@ class Router
     }
 
     /**
-     * Retrieves the hostname for defined routes
+     * Retrieves the hostname for defined routes.
      *
      * @return string
      */
@@ -278,10 +298,10 @@ class Router
      * - Internal redirects matched using an alias will redirect to the alias
      * - Named routes always use the aliased host
      *
-     * *NOTE:** The request host is sent by the client, so host aliases
+     * **NOTE:** The request host is sent by the client, so host aliases
      * should not be used to restrict access to routes.
      *
-     * @param array|string $aliases (e.g. "127.0.0.1" or "127.0.0.1:8080")
+     * @param array<string>|string $aliases (e.g. "127.0.0.1" or "127.0.0.1:8080")
      * @param string|null $host (Host to alias, defaults to the current host)
      * @return self
      */
@@ -307,7 +327,7 @@ class Router
     /**
      * Returns array of defined host aliases: [alias => host].
      *
-     * @return array
+     * @return array<string, string>
      */
     public function getHostAliases(): array
     {
@@ -315,7 +335,7 @@ class Router
     }
 
     /**
-     * Sets the route prefix for defined routes
+     * Sets the route prefix for defined routes.
      *
      * @param string $prefix
      * @return self
@@ -334,7 +354,7 @@ class Router
     }
 
     /**
-     * Retrieves the route prefix for defined routes
+     * Retrieves the route prefix for defined routes.
      *
      * @return string
      */
@@ -348,9 +368,9 @@ class Router
      *
      * The response will be sent with a 404 HTTP status code.
      *
-     * @param array|string $methods (Request method(s) for which this fallback is valid, or "ANY")
+     * @param array<string>|string $methods (Request method(s) for which this fallback is valid, or "ANY")
      * @param mixed $destination
-     * @param array $params (Parameters to pass to the destination)
+     * @param array<mixed> $params (Parameters to pass to the destination)
      * @return self
      * @throws InvalidArgumentException
      */
@@ -373,9 +393,9 @@ class Router
     }
 
     /**
-     * Returns array of defined fallbacks
+     * Returns array of defined fallbacks: [method => fallback].
      *
-     * @return array
+     * @return array<string, array{destination: mixed, params: array<mixed>}>
      */
     public function getFallbacks(): array
     {
@@ -392,7 +412,7 @@ class Router
     /**
      * Adds a redirect. Wildcards can be used in the path.
      *
-     * @param array|string $methods (Request method(s) for which this redirect is valid, or "ANY")
+     * @param array<string>|string $methods (Request method(s) for which this redirect is valid, or "ANY")
      * @param string $path (Request path)
      * @param string $destination (Can be an internal path or fully qualified URL)
      * @param int $status (HTTP status code used with the redirect)
@@ -427,9 +447,9 @@ class Router
     }
 
     /**
-     * Returns array of defined redirects
+     * Returns array of defined redirects: [method => [host => [path => redirect]]].
      *
-     * @return array
+     * @return array<string, array<string, array<string, array{destination: string, status: int, internal?: bool}>>>
      */
     public function getRedirects(): array
     {
@@ -446,17 +466,17 @@ class Router
     /**
      * Adds a defined route. Wildcards can be used in the path.
      *
-     * Destinations can be a callable function, a named route,  a file, or a `$class->method()`.
+     * Destinations can be a callable, a named route, a file, or a public class method (see dispatchTo).
      * Each route can have its own predefined parameter(s), and parameters can also be defined dynamically by a
      * "wildcard".
      *
      * Route names must be unique. An InvalidArgumentException is thrown if a name is already used by a
      * different host and path.
      *
-     * @param array|string $methods (Request method(s) for which this route is valid, or "ANY")
+     * @param array<string>|string $methods (Request method(s) for which this route is valid, or "ANY")
      * @param string $path (Request path)
      * @param mixed $destination
-     * @param array $params (Parameters to pass to the destination)
+     * @param array<mixed> $params (Parameters to pass to the destination)
      * @param string|null $name (An optional name to assign to this route)
      * @return self
      * @throws InvalidArgumentException
@@ -500,13 +520,14 @@ class Router
     }
 
     /**
-     * Adds route for ANY request method
+     * Adds route for the ANY request method.
      *
-     * @param string $path
+     * @param string $path (Request path)
      * @param mixed $destination
-     * @param array $params
-     * @param string|null $name
+     * @param array<mixed> $params (Parameters to pass to the destination)
+     * @param string|null $name (An optional name to assign to this route)
      * @return self
+     * @throws InvalidArgumentException
      */
     public function any(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
@@ -514,13 +535,14 @@ class Router
     }
 
     /**
-     * Adds route for the CONNECT request method
+     * Adds route for the CONNECT request method.
      *
-     * @param string $path
+     * @param string $path (Request path)
      * @param mixed $destination
-     * @param array $params
-     * @param string|null $name
+     * @param array<mixed> $params (Parameters to pass to the destination)
+     * @param string|null $name (An optional name to assign to this route)
      * @return self
+     * @throws InvalidArgumentException
      */
     public function connect(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
@@ -528,13 +550,14 @@ class Router
     }
 
     /**
-     * Adds route for the DELETE request method
+     * Adds route for the DELETE request method.
      *
-     * @param string $path
+     * @param string $path (Request path)
      * @param mixed $destination
-     * @param array $params
-     * @param string|null $name
+     * @param array<mixed> $params (Parameters to pass to the destination)
+     * @param string|null $name (An optional name to assign to this route)
      * @return self
+     * @throws InvalidArgumentException
      */
     public function delete(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
@@ -542,13 +565,14 @@ class Router
     }
 
     /**
-     * Adds route for the GET request method
+     * Adds route for the GET request method.
      *
-     * @param string $path
+     * @param string $path (Request path)
      * @param mixed $destination
-     * @param array $params
-     * @param string|null $name
+     * @param array<mixed> $params (Parameters to pass to the destination)
+     * @param string|null $name (An optional name to assign to this route)
      * @return self
+     * @throws InvalidArgumentException
      */
     public function get(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
@@ -556,13 +580,14 @@ class Router
     }
 
     /**
-     * Adds route for the HEAD request method
+     * Adds route for the HEAD request method.
      *
-     * @param string $path
+     * @param string $path (Request path)
      * @param mixed $destination
-     * @param array $params
-     * @param string|null $name
+     * @param array<mixed> $params (Parameters to pass to the destination)
+     * @param string|null $name (An optional name to assign to this route)
      * @return self
+     * @throws InvalidArgumentException
      */
     public function head(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
@@ -570,13 +595,14 @@ class Router
     }
 
     /**
-     * Adds route for the OPTIONS request method
+     * Adds route for the OPTIONS request method.
      *
-     * @param string $path
+     * @param string $path (Request path)
      * @param mixed $destination
-     * @param array $params
-     * @param string|null $name
+     * @param array<mixed> $params (Parameters to pass to the destination)
+     * @param string|null $name (An optional name to assign to this route)
      * @return self
+     * @throws InvalidArgumentException
      */
     public function options(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
@@ -584,13 +610,14 @@ class Router
     }
 
     /**
-     * Adds route for the PATCH request method
+     * Adds route for the PATCH request method.
      *
-     * @param string $path
+     * @param string $path (Request path)
      * @param mixed $destination
-     * @param array $params
-     * @param string|null $name
+     * @param array<mixed> $params (Parameters to pass to the destination)
+     * @param string|null $name (An optional name to assign to this route)
      * @return self
+     * @throws InvalidArgumentException
      */
     public function patch(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
@@ -598,13 +625,14 @@ class Router
     }
 
     /**
-     * Adds route for the POST request method
+     * Adds route for the POST request method.
      *
-     * @param string $path
+     * @param string $path (Request path)
      * @param mixed $destination
-     * @param array $params
-     * @param string|null $name
+     * @param array<mixed> $params (Parameters to pass to the destination)
+     * @param string|null $name (An optional name to assign to this route)
      * @return self
+     * @throws InvalidArgumentException
      */
     public function post(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
@@ -612,13 +640,14 @@ class Router
     }
 
     /**
-     * Adds route for the PUT request method
+     * Adds route for the PUT request method.
      *
-     * @param string $path
+     * @param string $path (Request path)
      * @param mixed $destination
-     * @param array $params
-     * @param string|null $name
+     * @param array<mixed> $params (Parameters to pass to the destination)
+     * @param string|null $name (An optional name to assign to this route)
      * @return self
+     * @throws InvalidArgumentException
      */
     public function put(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
@@ -626,13 +655,14 @@ class Router
     }
 
     /**
-     * Adds route for the TRACE request method
+     * Adds route for the TRACE request method.
      *
-     * @param string $path
+     * @param string $path (Request path)
      * @param mixed $destination
-     * @param array $params
-     * @param string|null $name
+     * @param array<mixed> $params (Parameters to pass to the destination)
+     * @param string|null $name (An optional name to assign to this route)
      * @return self
+     * @throws InvalidArgumentException
      */
     public function trace(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
@@ -640,9 +670,11 @@ class Router
     }
 
     /**
-     * Returns array of defined routes
+     * Returns array of defined routes: [method => [host => [path => route]]].
      *
-     * @return array
+     * Named routes added using addNamedRoute exist under the "named_routes" key.
+     *
+     * @return array<string, array<string, array<string, array{destination?: mixed, params?: array<mixed>, name?: string}>>>
      */
     public function getRoutes(): array
     {
@@ -657,7 +689,7 @@ class Router
     }
 
     /**
-     * Adds a specific path as a named route
+     * Adds a specific path as a named route.
      *
      * This is helpful when wanting to reference a URL that is not defined as a route.
      *
@@ -673,7 +705,7 @@ class Router
      * @return self
      * @throws InvalidArgumentException
      */
-    function addNamedRoute(string $path, string $name): self
+    public function addNamedRoute(string $path, string $name): self
     {
 
         $full_path = $this->getRoutePrefix() . $this->sanitizePath($path);
@@ -687,9 +719,9 @@ class Router
     }
 
     /**
-     * Returns array of all route data for routes with a name
+     * Returns array of all route data for routes with a name: [name => route].
      *
-     * @return array
+     * @return array<string, array{destination?: mixed, params?: array<mixed>, url: string}>
      */
     protected function getAllNamedRoutes(): array
     {
@@ -715,9 +747,12 @@ class Router
 
                     if (isset($info['name'])) { // If route has a name
 
+                        $name = $info['name']; // Make "name" the key, and remove from array
+                        unset($info['name']);
+
                         $info['url'] = $protocol . $host . $path; // Determine the URL
 
-                        $names[$info['name']] = Arr::except($info, 'name'); // Make "name" the key, and remove from array
+                        $names[$name] = $info;
 
                     }
 
@@ -769,9 +804,11 @@ class Router
      * Returns the URL of a named route existing in the named route index,
      * replacing wildcards with matching parameters.
      *
+     * Only scalar parameter values are used.
+     *
      * @param string $name
      * @param string $url
-     * @param array $params
+     * @param array<mixed> $params
      * @return string
      */
     private function replaceNamedWildcards(string $name, string $url, array $params): string
@@ -783,8 +820,10 @@ class Router
 
         foreach ($this->named_wildcards[$name] as $wildcard => $param) {
 
-            if (isset($params[$param])) {
-                $url = str_replace($wildcard, $params[$param], $url);
+            $value = $params[$param] ?? null;
+
+            if (is_scalar($value)) {
+                $url = str_replace($wildcard, (string)$value, $url);
             }
 
         }
@@ -794,12 +833,12 @@ class Router
     }
 
     /**
-     * Returns array of named routes.
+     * Returns array of named routes: [name => URL].
      *
      * Automatically replaces wildcards with resolved parameters.
      *
-     * @param array $params (Additional parameters used to replace wildcards in the named route)
-     * @return array
+     * @param array<mixed> $params (Additional parameters used to replace wildcards in the named route)
+     * @return array<string, string>
      */
     public function getNamedRoutes(array $params = []): array
     {
@@ -829,10 +868,11 @@ class Router
      * Returns URL of a named route.
      *
      * Automatically replaces wildcards with resolved parameters.
+     * Parameters given in $params overwrite resolved parameters of the same key, and only scalar values are used.
      *
      * @param string $name
      * @param string $default (Default value to return if named route does not exist)
-     * @param array $params (Additional parameters used to replace wildcards in the named route)
+     * @param array<mixed> $params (Additional parameters used to replace wildcards in the named route)
      * @return string
      */
     public function getNamedRoute(string $name, string $default = '', array $params = []): string
@@ -857,7 +897,7 @@ class Router
      * - type
      * - destination
      * - status (HTTP status code)
-     * - params (Array)
+     * - params (array, empty for redirects)
      *
      * The destination will vary based on type:
      *
@@ -865,10 +905,10 @@ class Router
      * - route: Defined destination
      * - fallback: Defined destination
      *
-     * A DispatchException will be thrown if the request is unable to be resolved.
+     * A DispatchException will be thrown if no redirect, route or fallback matches the request.
      *
-     * @param $params (Global parameters to pass to all destinations)
-     * @return array
+     * @param array<mixed> $params (Global parameters to pass to all destinations)
+     * @return array{type: 'redirect', destination: string, status: int, params: array{}}|array{type: 'route'|'fallback', destination: mixed, status: int, params: array<mixed>}
      * @throws DispatchException
      */
     public function resolve(array $params = []): array
@@ -876,53 +916,36 @@ class Router
 
         $this_request = $this->request->getRequestParts();
 
-        // -------------------- Force lowercase --------------------
-
-        if ($this->options['force_lowercase_url']
-            && $this_request[$this->request::PART_URL] !== strtolower($this_request[$this->request::PART_URL])
-            && $this->isDefinedHost(strtolower($this_request[$this->request::PART_HOST]))) {
-
-            $redirect_url = strtolower($this_request[$this->request::PART_URL]);
-
-            if ($this_request[$this->request::PART_QUERY_STRING] != '') {
-                $redirect_url = $redirect_url . '?' . $this_request[$this->request::PART_QUERY_STRING];
-            }
-
-            return [
-                'type' => 'redirect',
-                'destination' => $redirect_url,
-                'status' => 301,
-                'params' => []
-            ];
-
-        }
-
         // -------------------- Check redirects --------------------
 
         $redirect = $this->getMatchingRoute($this->getRedirects(), $this_request);
 
-        if (!empty($redirect) && isset($redirect['internal'])) {
-            $redirect['destination'] = $this->getAliasedDestination($redirect['destination'], $this_request);
-        }
+        $redirect_destination = $redirect['destination'] ?? null;
 
-        /*
-         * If a valid redirect was found, and not redirecting to self
-         */
+        if (is_string($redirect_destination)) {
 
-        if (!empty($redirect) && $this_request[$this->request::PART_PROTOCOL] . $this_request[$this->request::PART_HOST] . $this_request[$this->request::PART_PATH] != $redirect['destination']) {
-
-            $query = '';
-
-            if ($this_request[$this->request::PART_QUERY_STRING] != '') {
-                $query = '?' . $this_request[$this->request::PART_QUERY_STRING];
+            if (isset($redirect['internal'])) {
+                $redirect_destination = $this->getAliasedDestination($redirect_destination, $this_request[Request::PART_PROTOCOL], $this_request[Request::PART_HOST]);
             }
 
-            return [
-                'type' => 'redirect',
-                'destination' => $redirect['destination'] . $query,
-                'status' => $redirect['status'],
-                'params' => []
-            ];
+            // If not redirecting to self
+
+            if ($this_request[Request::PART_PROTOCOL] . $this_request[Request::PART_HOST] . $this_request[Request::PART_PATH] !== $redirect_destination) {
+
+                $query = '';
+
+                if ($this_request[Request::PART_QUERY_STRING] !== '') {
+                    $query = '?' . $this_request[Request::PART_QUERY_STRING];
+                }
+
+                return [
+                    'type' => 'redirect',
+                    'destination' => $redirect_destination . $query,
+                    'status' => $redirect['status'] ?? 302,
+                    'params' => []
+                ];
+
+            }
 
         }
 
@@ -932,11 +955,11 @@ class Router
 
         if (!empty($route)) { // A valid route was found
 
-            $this->resolved_params = array_merge($params, $route['params']);
+            $this->resolved_params = array_merge($params, $route['params'] ?? []); // Destination parameters overwrite global parameters
 
             return [
                 'type' => 'route',
-                'destination' => $route['destination'],
+                'destination' => $route['destination'] ?? null,
                 'status' => 200,
                 'params' => $this->resolved_params
             ];
@@ -945,24 +968,20 @@ class Router
 
         // -------------------- Fallback --------------------
 
-        $fallback = $this->getFallback($this_request[$this->request::PART_METHOD]);
+        $fallback = $this->getFallback($this_request[Request::PART_METHOD]);
 
         if (null === $fallback) {
             throw new DispatchException('Unable to dispatch: invalid destination');
         }
 
-        $return = Arr::only($fallback, [
-            'destination',
-            'params'
-        ]);
+        $this->resolved_params = array_merge($params, $fallback['params']); // Destination parameters overwrite global parameters
 
-        $return['type'] = 'fallback';
-        $return['status'] = 404;
-        $return['params'] = array_merge($params, $return['params']); // Destination parameters overwrite global parameters
-
-        $this->resolved_params = $return['params'];
-
-        return $return;
+        return [
+            'type' => 'fallback',
+            'destination' => $fallback['destination'],
+            'status' => 404,
+            'params' => $this->resolved_params
+        ];
 
     }
 
@@ -971,8 +990,9 @@ class Router
      *
      * Destination-specific parameters will overwrite global parameters of the same key.
      * If the request resolves to a redirect, the redirect response is sent and true is returned.
+     * Script execution is not stopped, so return early when true is returned if nothing else should run.
      *
-     * @param array $params (Global parameters to pass to all destinations)
+     * @param array<mixed> $params (Global parameters to pass to all destinations)
      * @return mixed
      * @throws DispatchException
      */
@@ -981,31 +1001,21 @@ class Router
 
         $resolve = $this->resolve($params);
 
-        switch ($resolve['type'] ?? null) {
-
-            case 'redirect': // Parameters are irrelevant
-
-                $this->redirect($resolve['destination'] ?? '', $resolve['status'] ?? 302);
-                return true;
-
-            case 'fallback':
-
-                http_response_code((int)($resolve['status'] ?? 404));
-
-                return $this->dispatchTo($resolve['destination'] ?? '', $resolve['params'] ?? []);
-
-            case 'route': // Status is irrelevant
-
-                return $this->dispatchTo($resolve['destination'] ?? '', $resolve['params'] ?? []);
-
+        if ($resolve['type'] === 'redirect') { // Parameters are irrelevant
+            $this->redirect($resolve['destination'], $resolve['status']);
+            return true;
         }
 
-        return false;
+        if ($resolve['type'] === 'fallback') { // Status is irrelevant for routes
+            http_response_code($resolve['status']);
+        }
+
+        return $this->dispatchTo($resolve['destination'], $resolve['params']);
 
     }
 
     /**
-     * Dispatches to a specific destination
+     * Dispatches to a specific destination.
      *
      * Destinations can be:
      *
@@ -1017,7 +1027,7 @@ class Router
      * Strings are never treated as callables, so a named route can never be mistaken for a function.
      *
      * @param mixed $destination
-     * @param array $params (Parameters to pass to the destination)
+     * @param array<mixed> $params (Parameters to pass to the destination)
      * @return mixed
      * @throws DispatchException
      */
@@ -1030,8 +1040,8 @@ class Router
      * Dispatches to a specific destination, tracking named routes already followed to prevent loops.
      *
      * @param mixed $destination
-     * @param array $params
-     * @param array $followed_names (Named routes already followed, as keys)
+     * @param array<mixed> $params
+     * @param array<string, true> $followed_names (Named routes already followed, as keys)
      * @return mixed
      * @throws DispatchException
      */
@@ -1068,9 +1078,9 @@ class Router
 
             $followed_names[$destination] = true;
 
-            $this->resolved_params = $named_routes[$destination]['params'];
+            $this->resolved_params = $named_routes[$destination]['params'] ?? [];
 
-            return $this->dispatchToDestination($named_routes[$destination]['destination'], $named_routes[$destination]['params'], $followed_names);
+            return $this->dispatchToDestination($named_routes[$destination]['destination'], $this->resolved_params, $followed_names);
 
         }
 
@@ -1153,13 +1163,12 @@ class Router
      * in an internal redirect destination, so internal redirects remain on the alias.
      *
      * @param string $destination
-     * @param array $this_request
+     * @param string $protocol (Request protocol)
+     * @param string $request_host
      * @return string
      */
-    private function getAliasedDestination(string $destination, array $this_request): string
+    private function getAliasedDestination(string $destination, string $protocol, string $request_host): string
     {
-
-        $request_host = is_string($this_request['host'] ?? null) ? $this_request['host'] : '';
 
         $host = $this->host_aliases[strtolower($request_host)] ?? null;
 
@@ -1179,7 +1188,7 @@ class Router
             return $destination;
         }
 
-        return $this_request['protocol'] . $request_host . substr($rest, strlen($host));
+        return $protocol . $request_host . substr($rest, strlen($host));
 
     }
 
@@ -1187,7 +1196,7 @@ class Router
      * Returns the first fallback valid for a given request method, or null if none exist.
      *
      * @param string $method
-     * @return array|null
+     * @return array{destination: mixed, params: array<mixed>}|null
      */
     private function getFallback(string $method): ?array
     {
@@ -1206,14 +1215,14 @@ class Router
 
     /**
      * Dispatches to fallback for current request method, or throws exception.
+     * A 404 HTTP status code is set.
      *
      * Fallback-specific parameters defined using the "addFallback" method will overwrite these parameters of the same
-     * key.
+     * key, as with resolve and dispatch.
      *
-     * @param array $params (Parameters to pass to the destination)
+     * @param array<mixed> $params (Parameters to pass to the destination)
      * @return mixed
      * @throws DispatchException
-     *
      */
     public function dispatchToFallback(array $params = []): mixed
     {
@@ -1237,7 +1246,7 @@ class Router
     }
 
     /**
-     * Sends a redirect response to a given URL using a given status code.
+     * Sends a redirect response to a given URL using a given 3xx status code.
      *
      * Script execution is not stopped after the response is sent.
      *
@@ -1277,39 +1286,6 @@ class Router
     }
 
     /**
-     * Is a host one which routes, redirects or host aliases are defined for.
-     *
-     * @param string $host (Lowercase)
-     * @return bool
-     */
-    private function isDefinedHost(string $host): bool
-    {
-
-        if ($host === '') {
-            return false;
-        }
-
-        if (isset($this->host_aliases[$host])) {
-            return true;
-        }
-
-        foreach ([$this->routes, $this->redirects] as $defined) {
-
-            foreach ($defined as $hosts) {
-
-                if (isset($hosts[$host])) {
-                    return true;
-                }
-
-            }
-
-        }
-
-        return false;
-
-    }
-
-    /**
      * Searches any route array with the following structure:
      *
      * [
@@ -1321,53 +1297,44 @@ class Router
      * ]
      *
      * Both $this->getRedirects() and $this->getRoutes() arrays are
-     * set up like this.
+     * set up like this. An empty array is returned if no match is found.
      *
-     * @param $routes array
-     * @param $this_request array
-     * @return array
+     * @param array<string, array<string, array<string, RouteEntry>>> $routes
+     * @param array{method: string, host: string, path: string} $this_request (See Request::getRequestParts)
+     * @return RouteEntry
      */
     protected function getMatchingRoute(array $routes, array $this_request): array
     {
 
         $routes = array_intersect_key($routes, [
             self::METHOD_ANY => true,
-            ($this_request[$this->request::PART_METHOD] ?? '') => true
+            $this_request[Request::PART_METHOD] => true
         ]);
 
         if (empty($routes)) { // No valid destinations exist with this request method
             return [];
         }
 
-        $request_host = $this_request[$this->request::PART_HOST] ?? '';
+        $request_host = strtolower($this_request[Request::PART_HOST]);
 
-        if (is_string($request_host)) {
-            $request_host = strtolower($request_host);
-        } else {
-            $request_host = '';
-        }
-
-        if ($request_host == '') {
+        if ($request_host === '') {
             return [];
         }
 
         /*
          * Request path segments are URL-decoded after splitting, so an encoded slash (%2F)
-         * remains part of its segment. Matching is case-insensitive, but wildcard values
-         * keep their original case.
+         * remains part of its segment. Paths are matched case-sensitively (RFC 3986).
          */
 
-        $request_segments = array_map('rawurldecode', explode('/', trim((string)($this_request[$this->request::PART_PATH] ?? ''), '/')));
+        $path = trim($this_request[Request::PART_PATH], '/');
 
-        $request_path = implode('/', $request_segments);
+        $request_segments = array_map('rawurldecode', explode('/', $path));
 
-        if ($request_path !== '') {
-            $request_path = '/' . strtolower($request_path);
-        }
+        $request_path = $path === '' ? '' : '/' . implode('/', $request_segments);
 
         // An exact match is impossible if a decoded segment contains a slash
 
-        $exact_match_possible = count($request_segments) === substr_count($request_path, '/') || $request_path === '';
+        $exact_match_possible = $path === '' || count($request_segments) === substr_count($request_path, '/');
 
         /*
          * Routes defined for the request host take precedence over routes
@@ -1424,7 +1391,7 @@ class Router
      * - segments (null): compiled segments (see compileRouteSegments)
      *
      * @param string $route
-     * @return array
+     * @return CompiledRoute
      */
     private function compileRouteHeader(string $route): array
     {
@@ -1450,8 +1417,8 @@ class Router
      * An empty array is returned if the route can never match a wildcard request
      * (it contains no wildcards, or contains an invalid wildcard).
      *
-     * @param array $route_segments
-     * @return array
+     * @param list<string> $route_segments
+     * @return list<array{int, string}>
      */
     private function compileRouteSegments(array $route_segments): array
     {
@@ -1482,7 +1449,7 @@ class Router
                 return [];
             }
 
-            $kind = match (ltrim($exp_wildcard[0], '{')) {
+            $kind = match (strtolower(ltrim($exp_wildcard[0], '{'))) { // Types are case-insensitive
                 'alpha' => self::SEG_ALPHA,
                 'num' => self::SEG_NUM,
                 'alphanum' => self::SEG_ALPHANUM,
@@ -1520,22 +1487,20 @@ class Router
     /**
      * Searches an array of routes (path => route settings) for a wildcard match.
      *
-     * Static segments are compared case-insensitively, and wildcard values keep their original case.
+     * Static segments are compared case-sensitively.
      *
-     * @param array $route_arr
-     * @param array $request_segments (URL-decoded request path segments)
-     * @return array
+     * @param array<string, RouteEntry> $route_arr
+     * @param list<string> $request_segments (URL-decoded request path segments)
+     * @return RouteEntry
      */
     private function matchCompiledRoutes(array $route_arr, array $request_segments): array
     {
 
         $request_count = count($request_segments);
 
-        $lowercase_segments = array_map('strtolower', $request_segments);
-
         foreach ($route_arr as $route => $route_settings) { // For each route on array
 
-            $compiled = $this->compiled_routes[$route] ??= $this->compileRouteHeader((string)$route);
+            $compiled = $this->compiled_routes[$route] ??= $this->compileRouteHeader($route);
 
             /*
              * If number of segments do not match, and route does not end with
@@ -1546,13 +1511,13 @@ class Router
                 continue;
             }
 
-            if (null !== $compiled['first'] && $compiled['first'] != $lowercase_segments[0]) { // First static segment does not match
+            if (null !== $compiled['first'] && $compiled['first'] !== $request_segments[0]) { // First static segment does not match
                 continue;
             }
 
             if (null === $compiled['segments']) { // Compile segments only once the route is a candidate
 
-                $compiled['segments'] = $this->compileRouteSegments($compiled['raw']);
+                $compiled['segments'] = $this->compileRouteSegments($compiled['raw'] ?? []);
                 unset($compiled['raw']);
 
                 $this->compiled_routes[$route] = $compiled;
@@ -1584,7 +1549,7 @@ class Router
 
                     case self::SEG_STATIC:
 
-                        if ($value != $lowercase_segments[$k]) {
+                        if ($value !== $segment) {
                             continue 3; // This route does not match - continue to next route
                         }
 
@@ -1692,21 +1657,24 @@ class Router
      *      ** = Everything else that may exist on the request path (catch-all)
      *      ? = Optionally existing in this segment of the request (can only be used at the last segment)
      *
-     * @param array $route_arr (path => route settings)
-     * @param array $request_segments (URL-decoded request path segments)
-     * @return array
+     * @param array<string, RouteEntry> $route_arr (path => route settings)
+     * @param list<string> $request_segments (URL-decoded request path segments)
+     * @return RouteEntry
      */
     protected function getWildcardMatch(array $route_arr, array $request_segments): array
     {
         return $this->matchCompiledRoutes($route_arr, $request_segments);
     }
 
+    /**
+     * @var array<mixed>
+     */
     private array $resolved_params = [];
 
     /**
      * Get array of all parameters present for the current route once resolved/dispatched.
      *
-     * @return array
+     * @return array<mixed>
      */
     public function getResolvedParameters(): array
     {
