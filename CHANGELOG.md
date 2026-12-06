@@ -13,6 +13,67 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Fixed` for any bug fixes.
 - `Security` in case of vulnerabilities
 
+## [4.0.0] - 2026.12.06
+
+### Added
+
+- Added PHPUnit tests and PHPStan (level 9) static analysis, run using `composer test` and `composer analyse`,
+  and a GitHub workflow running them for pushes and pull requests to `master`
+- Added array shapes to docblocks
+- Added `uuid` wildcard type, matching a UUID of any version (8-4-4-4-12 hexadecimal characters, case-insensitive)
+- Added `RouteItException` base exception class, with `RouteDefinitionException` and `DispatchException` extending it
+
+### Changed
+
+- Updated minimum PHP version to 8.4
+- Updated dependencies:
+  - `bayfrontmedia/php-http-request` to `^4.0`
+- Removed dependency `bayfrontmedia/php-array-helpers`
+- The constructor requires a `Bayfront\HttpRequest\Request` instance as its first argument
+- Removed the leading underscore from protected method names
+- Adding a route, redirect or fallback with an invalid request method throws a `RouteDefinitionException`,
+  instead of using `GET`
+- Adding a route name which is already used by a different host and path throws a `RouteDefinitionException`,
+  instead of overwriting it
+- Wildcard names keep the case used in the route definition (e.g. `{num:userId}` is passed as `userId`
+  instead of `userid`), including when replacing wildcards in named routes
+- Paths are case-sensitive (RFC 3986). Route, redirect and route prefix paths keep the case they are defined with,
+  and are matched case-sensitively. Hosts are still case-insensitive
+- Wildcard values keep the case used in the request, and are URL-decoded (`rawurldecode`) per path segment
+- `sanitizePath` no longer accepts a `$lowercase` argument
+- `getWildcardMatch` accepts an array of request path segments instead of a path string
+- Strings are never treated as callable destinations. Use a closure, first-class callable, array callable
+  or invokable object instead
+- Fallback parameters overwrite global parameters in `resolve` and `dispatch`, consistent with routes and
+  `dispatchToFallback`
+- `redirect` and `dispatch` no longer stop script execution after sending a redirect response
+- The array returned by `resolve` for a fallback has the same key order as for a route and redirect
+- Only scalar parameter values replace wildcards in named routes
+- `getMatchingRoute` requires the request array to contain the `method`, `host` and `path` keys
+  (as returned by `Request::getRequestParts`)
+
+### Removed
+
+- Removed automapping, including the `automapping_enabled`, `automapping_namespace` and
+  `automapping_route_prefix` options
+- Removed the `force_lowercase_url` option. To redirect requests containing uppercase characters,
+  do so before dispatching or in the web server configuration (see README)
+
+### Fixed
+
+- Fixed routes, redirects and fallbacks added with a lowercase request method never matching
+- Fixed redirects always being sent with a `302` status code, instead of the defined status code
+- Fixed `dispatchTo` throwing a `TypeError` for a named route added using `addNamedRoute`,
+  and looping indefinitely when named routes refer to each other
+- Fixed request paths containing only slashes (e.g. `//`) not matching the root route
+- Fixed numeric static path segments being compared loosely (e.g. `/01` and `/1e0` matching a route segment of `/1`)
+
+### Security
+
+- `Class:method` destinations are only dispatched to public, non-magic methods of instantiable classes,
+  and only valid class and method names are passed to the autoloader
+- `DispatchException` messages no longer include the absolute path of a missing file
+
 ## [3.2.0] - 2026.11.30
 
 ### Added
