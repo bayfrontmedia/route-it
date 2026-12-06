@@ -5,7 +5,6 @@ namespace Bayfront\RouteIt;
 use Bayfront\HttpRequest\Request;
 use Bayfront\HttpResponse\InvalidStatusCodeException;
 use Bayfront\HttpResponse\Response;
-use InvalidArgumentException;
 use ReflectionClass;
 
 /**
@@ -191,7 +190,7 @@ class Router
      *
      * @param string $method
      * @return string
-     * @throws InvalidArgumentException
+     * @throws RouteDefinitionException
      */
     protected function validateMethod(string $method): string
     {
@@ -206,7 +205,33 @@ class Router
             return $method;
         }
 
-        throw new InvalidArgumentException('Invalid request method: ' . $method);
+        throw new RouteDefinitionException('Invalid request method: ' . $method);
+
+    }
+
+    /**
+     * Returns valid request method(s) in uppercase, including "ANY".
+     *
+     * All methods are validated before any are returned, so nothing is added if one is invalid.
+     *
+     * @param array<string>|string $methods
+     * @return list<string>
+     * @throws RouteDefinitionException
+     */
+    private function validateMethods(array|string $methods): array
+    {
+
+        if (is_string($methods)) {
+            return [$this->validateMethod($methods)];
+        }
+
+        $valid_methods = [];
+
+        foreach ($methods as $method) {
+            $valid_methods[] = $this->validateMethod($method);
+        }
+
+        return $valid_methods;
 
     }
 
@@ -219,7 +244,7 @@ class Router
      * @param string $host
      * @param string $path
      * @return void
-     * @throws InvalidArgumentException
+     * @throws RouteDefinitionException
      */
     private function registerRouteName(string $name, string $host, string $path): void
     {
@@ -229,7 +254,7 @@ class Router
             [$existing_host, $existing_path] = $this->route_names[$name];
 
             if (($existing_host !== $host || $existing_path !== $path) && $this->routeNameExistsAt($name, $existing_host, $existing_path)) {
-                throw new InvalidArgumentException('Route name already exists: ' . $name);
+                throw new RouteDefinitionException('Route name already exists: ' . $name);
             }
 
         }
@@ -371,12 +396,12 @@ class Router
      * @param mixed $destination
      * @param array<mixed> $params Parameters to pass to the destination
      * @return self
-     * @throws InvalidArgumentException
+     * @throws RouteDefinitionException
      */
     public function addFallback(array|string $methods, mixed $destination, array $params = []): self
     {
 
-        foreach (array_map([$this, 'validateMethod'], (array)$methods) as $method) {
+        foreach ($this->validateMethods($methods) as $method) {
 
             $this->fallbacks[$method] = [
                 'destination' => $destination,
@@ -416,7 +441,7 @@ class Router
      * @param string $destination Can be an internal path or fully qualified URL
      * @param int $status HTTP status code used with the redirect
      * @return self
-     * @throws InvalidArgumentException
+     * @throws RouteDefinitionException
      */
     public function addRedirect(array|string $methods, string $path, string $destination, int $status = 302): self
     {
@@ -433,7 +458,7 @@ class Router
 
         $full_path = $this->getRoutePrefix() . $this->sanitizePath($path);
 
-        foreach (array_map([$this, 'validateMethod'], (array)$methods) as $method) {
+        foreach ($this->validateMethods($methods) as $method) {
 
             $this->redirects[$method][$this->getHost()][$full_path] = $redirect;
 
@@ -469,7 +494,7 @@ class Router
      * Each route can have its own predefined parameter(s), and parameters can also be defined dynamically by a
      * "wildcard".
      *
-     * Route names must be unique. An InvalidArgumentException is thrown if a name is already used by a
+     * Route names must be unique. A RouteDefinitionException is thrown if a name is already used by a
      * different host and path.
      *
      * @param array<string>|string $methods Request method(s) for which this route is valid, or "ANY"
@@ -478,7 +503,7 @@ class Router
      * @param array<mixed> $params Parameters to pass to the destination
      * @param string|null $name An optional name to assign to this route
      * @return self
-     * @throws InvalidArgumentException
+     * @throws RouteDefinitionException
      */
     public function addRoute(array|string $methods, string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
@@ -496,11 +521,7 @@ class Router
 
         // Validate all methods before adding any
 
-        if (is_string($methods)) {
-            $valid_methods = [$this->validateMethod($methods)];
-        } else {
-            $valid_methods = array_map([$this, 'validateMethod'], $methods);
-        }
+        $valid_methods = $this->validateMethods($methods);
 
         if (NULL !== $name) {
             $this->registerRouteName($name, $this->getHost(), $full_path);
@@ -526,7 +547,7 @@ class Router
      * @param array<mixed> $params Parameters to pass to the destination
      * @param string|null $name An optional name to assign to this route
      * @return self
-     * @throws InvalidArgumentException
+     * @throws RouteDefinitionException
      */
     public function any(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
@@ -541,7 +562,7 @@ class Router
      * @param array<mixed> $params Parameters to pass to the destination
      * @param string|null $name An optional name to assign to this route
      * @return self
-     * @throws InvalidArgumentException
+     * @throws RouteDefinitionException
      */
     public function connect(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
@@ -556,7 +577,7 @@ class Router
      * @param array<mixed> $params Parameters to pass to the destination
      * @param string|null $name An optional name to assign to this route
      * @return self
-     * @throws InvalidArgumentException
+     * @throws RouteDefinitionException
      */
     public function delete(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
@@ -571,7 +592,7 @@ class Router
      * @param array<mixed> $params Parameters to pass to the destination
      * @param string|null $name An optional name to assign to this route
      * @return self
-     * @throws InvalidArgumentException
+     * @throws RouteDefinitionException
      */
     public function get(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
@@ -586,7 +607,7 @@ class Router
      * @param array<mixed> $params Parameters to pass to the destination
      * @param string|null $name An optional name to assign to this route
      * @return self
-     * @throws InvalidArgumentException
+     * @throws RouteDefinitionException
      */
     public function head(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
@@ -601,7 +622,7 @@ class Router
      * @param array<mixed> $params Parameters to pass to the destination
      * @param string|null $name An optional name to assign to this route
      * @return self
-     * @throws InvalidArgumentException
+     * @throws RouteDefinitionException
      */
     public function options(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
@@ -616,7 +637,7 @@ class Router
      * @param array<mixed> $params Parameters to pass to the destination
      * @param string|null $name An optional name to assign to this route
      * @return self
-     * @throws InvalidArgumentException
+     * @throws RouteDefinitionException
      */
     public function patch(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
@@ -631,7 +652,7 @@ class Router
      * @param array<mixed> $params Parameters to pass to the destination
      * @param string|null $name An optional name to assign to this route
      * @return self
-     * @throws InvalidArgumentException
+     * @throws RouteDefinitionException
      */
     public function post(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
@@ -646,7 +667,7 @@ class Router
      * @param array<mixed> $params Parameters to pass to the destination
      * @param string|null $name An optional name to assign to this route
      * @return self
-     * @throws InvalidArgumentException
+     * @throws RouteDefinitionException
      */
     public function put(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
@@ -661,7 +682,7 @@ class Router
      * @param array<mixed> $params Parameters to pass to the destination
      * @param string|null $name An optional name to assign to this route
      * @return self
-     * @throws InvalidArgumentException
+     * @throws RouteDefinitionException
      */
     public function trace(string $path, mixed $destination, array $params = [], ?string $name = NULL): self
     {
@@ -696,13 +717,13 @@ class Router
      * Because this key does not match any valid request method, these values will always
      * be ignored when getting normal routes.
      *
-     * Route names must be unique. An InvalidArgumentException is thrown if a name is already used by a
+     * Route names must be unique. A RouteDefinitionException is thrown if a name is already used by a
      * different host and path.
      *
      * @param string $path Request path
      * @param string $name Name to assign to this route
      * @return self
-     * @throws InvalidArgumentException
+     * @throws RouteDefinitionException
      */
     public function addNamedRoute(string $path, string $name): self
     {

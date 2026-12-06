@@ -41,6 +41,11 @@ composer analyse
 
 ## Usage
 
+### Exceptions
+
+All exceptions thrown by the router extend `Bayfront\RouteIt\RouteItException`,
+so you can choose to catch exceptions as narrowly or broadly as you like.
+
 ### Start using Route It
 
 The router requires a [`Request`](https://github.com/bayfrontmedia/php-http-request) instance and an array of options.
@@ -102,7 +107,7 @@ $router->dispatch();
 ### Request methods
 
 Request methods are case-insensitive, and can be any of `CONNECT`, `DELETE`, `GET`, `HEAD`, `OPTIONS`, `PATCH`, `POST`, `PUT`, `TRACE`, or `ANY` for all methods.
-An `InvalidArgumentException` is thrown when adding a route, redirect or fallback with any other method.
+A `RouteDefinitionException` is thrown when adding a route, redirect or fallback with any other method.
 
 ### Named routes
 
@@ -110,7 +115,7 @@ Named routes are helpful when using hyperlinks in controllers, views or template
 By referencing a named route instead of a specific URL, the hyperlink will stay up-to-date with your defined routes.
 See [getNamedRoute](#getnamedroute) and [getNamedRoutes](#getnamedroutes).
 
-Route names must be unique. An `InvalidArgumentException` is thrown when a name is already used by a different host and path.
+Route names must be unique. A `RouteDefinitionException` is thrown when a name is already used by a different host and path.
 The same name may be used for the same host and path with multiple request methods.
 
 ### Wildcards
@@ -339,7 +344,7 @@ The response will be sent with a `404` HTTP status code.
 
 **Throws:**
 
-- `InvalidArgumentException`: If a request method is invalid
+- `Bayfront\RouteIt\RouteDefinitionException`: If a request method is invalid
 
 **Example:**
 
@@ -386,7 +391,7 @@ Adds a redirect. Wildcards can be used in the path.
 
 **Throws:**
 
-- `InvalidArgumentException`: If a request method is invalid
+- `Bayfront\RouteIt\RouteDefinitionException`: If a request method is invalid
 
 **Example:**
 
@@ -445,7 +450,7 @@ When a named route includes wildcards, they can be replaced with parameters (see
 
 **Throws:**
 
-- `InvalidArgumentException`: If a request method is invalid, or the name is already used by a different host and path
+- `Bayfront\RouteIt\RouteDefinitionException`: If a request method is invalid, or the name is already used by a different host and path
 
 **Example:**
 
@@ -520,7 +525,7 @@ Equivalent of calling `addRoute('ANY'...)`
 
 **Throws:**
 
-- `InvalidArgumentException`: If the name is already used by a different host and path
+- `Bayfront\RouteIt\RouteDefinitionException`: If the name is already used by a different host and path
 
 **Example:**
 
@@ -549,7 +554,7 @@ Equivalent of calling `addRoute('CONNECT'...)`
 
 **Throws:**
 
-- `InvalidArgumentException`: If the name is already used by a different host and path
+- `Bayfront\RouteIt\RouteDefinitionException`: If the name is already used by a different host and path
 
 **Example:**
 
@@ -578,7 +583,7 @@ Equivalent of calling `addRoute('DELETE'...)`
 
 **Throws:**
 
-- `InvalidArgumentException`: If the name is already used by a different host and path
+- `Bayfront\RouteIt\RouteDefinitionException`: If the name is already used by a different host and path
 
 **Example:**
 
@@ -607,7 +612,7 @@ Equivalent of calling `addRoute('GET'...)`
 
 **Throws:**
 
-- `InvalidArgumentException`: If the name is already used by a different host and path
+- `Bayfront\RouteIt\RouteDefinitionException`: If the name is already used by a different host and path
 
 **Example:**
 
@@ -636,7 +641,7 @@ Equivalent of calling `addRoute('HEAD'...)`
 
 **Throws:**
 
-- `InvalidArgumentException`: If the name is already used by a different host and path
+- `Bayfront\RouteIt\RouteDefinitionException`: If the name is already used by a different host and path
 
 **Example:**
 
@@ -665,7 +670,7 @@ Equivalent of calling `addRoute('OPTIONS'...)`
 
 **Throws:**
 
-- `InvalidArgumentException`: If the name is already used by a different host and path
+- `Bayfront\RouteIt\RouteDefinitionException`: If the name is already used by a different host and path
 
 **Example:**
 
@@ -694,7 +699,7 @@ Equivalent of calling `addRoute('PATCH'...)`
 
 **Throws:**
 
-- `InvalidArgumentException`: If the name is already used by a different host and path
+- `Bayfront\RouteIt\RouteDefinitionException`: If the name is already used by a different host and path
 
 **Example:**
 
@@ -723,7 +728,7 @@ Equivalent of calling `addRoute('POST'...)`
 
 **Throws:**
 
-- `InvalidArgumentException`: If the name is already used by a different host and path
+- `Bayfront\RouteIt\RouteDefinitionException`: If the name is already used by a different host and path
 
 **Example:**
 
@@ -752,7 +757,7 @@ Equivalent of calling `addRoute('PUT'...)`
 
 **Throws:**
 
-- `InvalidArgumentException`: If the name is already used by a different host and path
+- `Bayfront\RouteIt\RouteDefinitionException`: If the name is already used by a different host and path
 
 **Example:**
 
@@ -781,7 +786,7 @@ Equivalent of calling `addRoute('TRACE'...)`
 
 **Throws:**
 
-- `InvalidArgumentException`: If the name is already used by a different host and path
+- `Bayfront\RouteIt\RouteDefinitionException`: If the name is already used by a different host and path
 
 **Example:**
 
@@ -825,7 +830,7 @@ This is helpful when wanting to reference a URL that is not defined as a route.
 
 **Throws:**
 
-- `InvalidArgumentException`: If the name is already used by a different host and path
+- `Bayfront\RouteIt\RouteDefinitionException`: If the name is already used by a different host and path
 
 **Example:**
 
@@ -906,7 +911,7 @@ The destination will vary based on the type:
 | `route`    | Defined destination  |
 | `fallback` | Defined destination  |
 
-A `DispatchException` will be thrown if the request is unable to be resolved.
+A `DispatchException` will be thrown if no redirect, route or fallback matches the request.
 
 **Parameters:**
 

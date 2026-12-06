@@ -6,11 +6,12 @@ namespace Bayfront\RouteIt\Tests;
 
 use Bayfront\HttpRequest\Request;
 use Bayfront\RouteIt\DispatchException;
+use Bayfront\RouteIt\RouteDefinitionException;
+use Bayfront\RouteIt\RouteItException;
 use Bayfront\RouteIt\Router;
 use Bayfront\RouteIt\Tests\Fixtures\RequiresArguments;
 use Bayfront\RouteIt\Tests\Fixtures\TestController;
 use Closure;
-use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 
@@ -173,7 +174,7 @@ class RouterTest extends TestCase
 
                 $this->fail('Expected exception for ' . $method);
 
-            } catch (InvalidArgumentException) {
+            } catch (RouteDefinitionException) {
                 $this->addToAssertionCount(1);
             }
 
@@ -188,7 +189,7 @@ class RouterTest extends TestCase
 
         try {
             $router->addRoute(['GET', 'INVALID'], '/a', 'A');
-        } catch (InvalidArgumentException) {
+        } catch (RouteDefinitionException) {
         }
 
         $this->assertSame([], $router->getRoutes());
@@ -629,7 +630,7 @@ class RouterTest extends TestCase
     public function testDuplicateRouteNameThrows(): void
     {
 
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(RouteDefinitionException::class);
 
         $this->router()->get('/a', 'A', [], 'name')->get('/b', 'B', [], 'name');
 
@@ -638,7 +639,7 @@ class RouterTest extends TestCase
     public function testDuplicateNamedRouteNameThrows(): void
     {
 
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(RouteDefinitionException::class);
 
         $this->router()->get('/a', 'A', [], 'name')->addNamedRoute('/b', 'name');
 
@@ -860,6 +861,42 @@ class RouterTest extends TestCase
         $this->expectException(DispatchException::class);
 
         $this->router('/a')->redirect('http://example.com/a');
+
+    }
+
+    /*
+     * Exceptions
+     */
+
+    public function testAllExceptionsExtendRouteItException(): void
+    {
+
+        $cases = [
+            'invalid method' => fn() => $this->router()->get('/a', 'A')->addRoute('INVALID', '/a', 'A'),
+            'duplicate name' => fn() => $this->router()->get('/a', 'A', [], 'name')->get('/b', 'B', [], 'name'),
+            'no match' => fn() => $this->router('/missing')->resolve(),
+            'invalid destination' => fn() => $this->router()->dispatchTo(123),
+            'invalid redirect' => fn() => $this->router()->redirect('https://elsewhere.com', 200)
+        ];
+
+        foreach ($cases as $label => $case) {
+
+            try {
+                $case();
+                $this->fail('Expected exception for ' . $label);
+            } catch (RouteItException) {
+                $this->addToAssertionCount(1);
+            }
+
+        }
+
+    }
+
+    public function testExceptionHierarchy(): void
+    {
+
+        $this->assertInstanceOf(RouteItException::class, new RouteDefinitionException());
+        $this->assertInstanceOf(RouteItException::class, new DispatchException());
 
     }
 

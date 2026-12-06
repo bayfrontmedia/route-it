@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added PHPUnit tests and PHPStan (level 9) static analysis, run using `composer test` and `composer analyse`,
   and a GitHub workflow running them for pushes and pull requests to `master`
 - Added array shapes to docblocks
+- Added `RouteItException` base exception class, with `RouteDefinitionException` and `DispatchException` extending it
 
 ### Changed
 
@@ -29,9 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Removed dependency `bayfrontmedia/php-array-helpers`
 - The constructor requires a `Bayfront\HttpRequest\Request` instance as its first argument
 - Removed the leading underscore from protected method names
-- Adding a route, redirect or fallback with an invalid request method throws an `InvalidArgumentException`,
+- Adding a route, redirect or fallback with an invalid request method throws a `RouteDefinitionException`,
   instead of using `GET`
-- Adding a route name which is already used by a different host and path throws an `InvalidArgumentException`,
+- Adding a route name which is already used by a different host and path throws a `RouteDefinitionException`,
   instead of overwriting it
 - Wildcard names keep the case used in the route definition (e.g. `{num:userId}` is passed as `userId`
   instead of `userid`), including when replacing wildcards in named routes
