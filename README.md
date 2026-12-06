@@ -51,7 +51,7 @@ Unknown options are ignored.
 
 Default options:
 
-```
+```php
 use Bayfront\HttpRequest\Request;
 use Bayfront\RouteIt\Router;
 
@@ -72,7 +72,7 @@ The router matches routes using the host, path and protocol returned by the `Req
 - **When using `allowed_hosts`**, include every host routes are defined for, as well as every [host alias](#addhostalias) (without the port).
   A host which is not allowed is replaced by the first allowed host, so requests to an alias would never be recognized.
 
-```
+```php
 $request = new Request(
     trusted_proxies: ['10.0.0.2'],
     allowed_hosts: ['api.example.com', '127.0.0.1']
@@ -87,7 +87,7 @@ Hosts are case-insensitive.
 
 To redirect requests containing uppercase characters to their lowercase counterpart, do so before dispatching, or in the web server configuration. For example:
 
-```
+```php
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && $path !== strtolower($path)) {
@@ -189,7 +189,7 @@ Sets the hostname for defined routes.
 
 **Example:**
 
-```
+```php
 $router->setHost('example.com');
 
 $router->addRoute('GET', '/login', function () {
@@ -252,7 +252,7 @@ should not be used to restrict access to routes.
 
 **Example:**
 
-```
+```php
 $router->setHost('api.example.com')
     ->addHostAlias([
         '127.0.0.1',
@@ -296,7 +296,7 @@ Sets the route prefix for defined routes.
 
 **Example:**
 
-```
+```php
 $router->setHost('example.com')->setRoutePrefix('app');
 
 $router->addRoute('GET', '/login', function () {
@@ -343,7 +343,7 @@ The response will be sent with a `404` HTTP status code.
 
 **Example:**
 
-```
+```php
 $router->addFallback('ANY', function () {
     echo '404 page not found';
 });
@@ -390,7 +390,7 @@ Adds a redirect. Wildcards can be used in the path.
 
 **Example:**
 
-```
+```php
 // Internal temporary redirect (will not redirect to self)
 
 $router->addRedirect('ANY', '{**:path}', '/under-construction', 302);
@@ -449,7 +449,7 @@ When a named route includes wildcards, they can be replaced with parameters (see
 
 **Example:**
 
-```
+```php
 $router
 
     // Callable
@@ -524,7 +524,7 @@ Equivalent of calling `addRoute('ANY'...)`
 
 **Example:**
 
-```
+```php
 $router->any('/customers', 'Controller:anyMethod');
 ```
 
@@ -553,7 +553,7 @@ Equivalent of calling `addRoute('CONNECT'...)`
 
 **Example:**
 
-```
+```php
 $router->connect('/customers', 'Controller:connectMethod');
 ```
 
@@ -582,7 +582,7 @@ Equivalent of calling `addRoute('DELETE'...)`
 
 **Example:**
 
-```
+```php
 $router->delete('/customers', 'Controller:deleteMethod');
 ```
 
@@ -611,7 +611,7 @@ Equivalent of calling `addRoute('GET'...)`
 
 **Example:**
 
-```
+```php
 $router->get('/customers', 'Controller:getMethod');
 ```
 
@@ -640,7 +640,7 @@ Equivalent of calling `addRoute('HEAD'...)`
 
 **Example:**
 
-```
+```php
 $router->head('/customers', 'Controller:headMethod');
 ```
 
@@ -669,7 +669,7 @@ Equivalent of calling `addRoute('OPTIONS'...)`
 
 **Example:**
 
-```
+```php
 $router->options('/customers', 'Controller:optionsMethod');
 ```
 
@@ -698,7 +698,7 @@ Equivalent of calling `addRoute('PATCH'...)`
 
 **Example:**
 
-```
+```php
 $router->patch('/customers', 'Controller:patchMethod');
 ```
 
@@ -727,7 +727,7 @@ Equivalent of calling `addRoute('POST'...)`
 
 **Example:**
 
-```
+```php
 $router->post('/customers', 'Controller:postMethod');
 ```
 
@@ -756,7 +756,7 @@ Equivalent of calling `addRoute('PUT'...)`
 
 **Example:**
 
-```
+```php
 $router->put('/customers', 'Controller:putMethod');
 ```
 
@@ -785,7 +785,7 @@ Equivalent of calling `addRoute('TRACE'...)`
 
 **Example:**
 
-```
+```php
 $router->trace('/customers', 'Controller:traceMethod');
 ```
 
@@ -829,7 +829,7 @@ This is helpful when wanting to reference a URL that is not defined as a route.
 
 **Example:**
 
-```
+```php
 $router->setHost('example.com')->setRoutePrefix('app');
 
 $router->addNamedRoute('/assets/css', 'css');
@@ -875,7 +875,7 @@ Parameters given in `$params` overwrite resolved parameters of the same key, and
 
 **Example:**
 
-```
+```php
 $router->get('/users/{num:userId}', 'Controller:user', [], 'user');
 
 // Returns: https://example.com/users/42
@@ -945,7 +945,7 @@ Script execution is not stopped, so return early when `true` is returned if noth
 
 **Example:**
 
-```
+```php
 use Bayfront\HttpRequest\Request;
 use Bayfront\RouteIt\DispatchException;
 use Bayfront\RouteIt\Router;
@@ -997,7 +997,7 @@ Destinations can be:
 
 **Example:**
 
-```
+```php
 try {
 
     $router->dispatchTo('TestClass:index');
@@ -1030,7 +1030,7 @@ Fallback-specific parameters defined using the `addFallback` method will overwri
 
 **Example:**
 
-```
+```php
 try {
 
     $router->dispatchToFallback();
@@ -1063,7 +1063,7 @@ Script execution is not stopped after the response is sent.
 
 **Example:**
 
-```
+```php
 try {
 
     $router->redirect('https://www.example.com');
