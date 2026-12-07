@@ -13,6 +13,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Fixed` for any bug fixes.
 - `Security` in case of vulnerabilities
 
+## [4.1.0] - 2026.12.07
+
+### Added
+
+- Added `REDIRECT_STATUS_CODES` constant, listing the status codes which can be used with a redirect
+
+### Changed
+
+- **Breaking:** The constructor requires a `Bayfront\HttpResponse\Response` instance as its second argument,
+  before the options array
+- Updated dependencies:
+  - `bayfrontmedia/php-http-response` to `^3.0`
+- `redirect` throws a `DispatchException` when the redirect URL is not a valid header value,
+  or when the response has already been sent
+- **Breaking:** Redirects only accept `301`, `302`, `303`, `307` and `308` status codes.
+  `addRedirect` throws a `RouteDefinitionException` and `redirect` throws a `DispatchException` for any other status code
+- `redirect` keeps headers already set on the response, such as cookies, instead of resetting the response
+- Fallback status codes are set on the response, in addition to being sent natively
+
 ## [4.0.0] - 2026.12.06
 
 ### Added

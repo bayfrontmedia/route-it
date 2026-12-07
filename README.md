@@ -48,7 +48,8 @@ so you can choose to catch exceptions as narrowly or broadly as you like.
 
 ### Start using Route It
 
-The router requires a [`Request`](https://github.com/bayfrontmedia/php-http-request) instance and an array of options.
+The router requires a [`Request`](https://github.com/bayfrontmedia/php-http-request) and 
+[`Response`](https://github.com/bayfrontmedia/php-http-response) instance and an array of options.
 Unknown options are ignored.
 
 - `class_namespace` (string): Namespace prefixed to `Class:method` destinations (see [dispatchTo](#dispatchto))
@@ -58,6 +59,7 @@ Default options:
 
 ```php
 use Bayfront\HttpRequest\Request;
+use Bayfront\HttpResponse\Response;
 use Bayfront\RouteIt\Router;
 
 $options = [
@@ -65,7 +67,7 @@ $options = [
     'files_root_path' => ''
 ];
 
-$router = new Router(new Request(), $options);
+$router = new Router(new Request(), new Response(), $options);
 ```
 
 ### Request configuration
@@ -331,7 +333,7 @@ Retrieves the route prefix for defined routes.
 **Description:**
 
 Adds a fallback destination for given request method(s) when no route can be found.
-The response will be sent with a `404` HTTP status code.
+A `404` HTTP status code is set when dispatching to the fallback (see [dispatchToFallback](#dispatchtofallback)).
 
 **Parameters:**
 
@@ -384,7 +386,7 @@ Adds a redirect. Wildcards can be used in the path.
 - `$methods` (string|array): Request method(s) for which this redirect is valid, or "ANY"
 - `$path` (string): Request path
 - `$destination` (string): Can be an internal path or fully qualified URL
-- `$status = 302` (int): HTTP status code used with the redirect
+- `$status = 302` (int): HTTP status code used with the redirect: `301`, `302`, `303`, `307` or `308`
 
 **Returns:**
 
@@ -392,7 +394,7 @@ Adds a redirect. Wildcards can be used in the path.
 
 **Throws:**
 
-- `Bayfront\RouteIt\RouteDefinitionException`: If a request method is invalid
+- `Bayfront\RouteIt\RouteDefinitionException`: If a request method or the status code is invalid
 
 **Example:**
 
@@ -953,6 +955,7 @@ Script execution is not stopped, so return early when `true` is returned if noth
 
 ```php
 use Bayfront\HttpRequest\Request;
+use Bayfront\HttpResponse\Response;
 use Bayfront\RouteIt\DispatchException;
 use Bayfront\RouteIt\Router;
 
@@ -961,7 +964,7 @@ $options = [
     'files_root_path' => ''
 ];
 
-$router = new Router(new Request(), $options);
+$router = new Router(new Request(), new Response(), $options);
 
 // Add routes here
 
@@ -1018,7 +1021,9 @@ try {
 **Description:**
 
 Dispatches to fallback for current request method, or throws exception.
-A `404` HTTP status code is set.
+
+A `404` HTTP status code is set on the `Response` instance, and sent using `http_response_code`,
+so destinations which output directly without sending the response also use it.
 
 Fallback-specific parameters defined using the `addFallback` method will overwrite these parameters of the same key, as with [resolve](#resolve) and [dispatch](#dispatch).
 
@@ -1050,14 +1055,17 @@ try {
 
 **Description:**
 
-Sends a redirect response to a given URL using a given `3xx` status code.
+Sends a redirect response to a given URL using a given status code.
+
+Headers already set on the `Response` instance, such as cookies, are sent with the redirect. Any body is not sent.
+A response can only be sent once.
 
 Script execution is not stopped after the response is sent.
 
 **Parameters:**
 
 - `$url` (string): Fully qualified URL
-- `$status = 302` (int): HTTP `3xx` status code to return
+- `$status = 302` (int): HTTP status code to return: `301`, `302`, `303`, `307` or `308`
 
 **Returns:**
 
@@ -1065,7 +1073,8 @@ Script execution is not stopped after the response is sent.
 
 **Throws:**
 
-- `Bayfront\RouteIt\DispatchException`: If redirecting to the current URL, or the status code is not `3xx`
+- `Bayfront\RouteIt\DispatchException`: If redirecting to the current URL, the status code or URL is invalid,
+  or the response has already been sent
 
 **Example:**
 
