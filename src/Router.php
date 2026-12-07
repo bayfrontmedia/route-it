@@ -3,7 +3,10 @@
 namespace Bayfront\RouteIt;
 
 use Bayfront\HttpRequest\Request;
-use Bayfront\HttpResponse\InvalidStatusCodeException;
+use Bayfront\HttpResponse\Exceptions\HeadersSentException;
+use Bayfront\HttpResponse\Exceptions\InvalidHeaderException;
+use Bayfront\HttpResponse\Exceptions\InvalidStatusCodeException;
+use Bayfront\HttpResponse\Exceptions\ResponseSentException;
 use Bayfront\HttpResponse\Response;
 use ReflectionClass;
 
@@ -13,6 +16,11 @@ use ReflectionClass;
  */
 class Router
 {
+
+    /**
+     * HTTP status codes which can be used with a redirect.
+     */
+    public const array REDIRECT_STATUS_CODES = [301, 302, 303, 307, 308];
 
     protected Request $request;
     protected Response $response;
@@ -26,13 +34,14 @@ class Router
      * Router constructor
      *
      * @param Request $request
+     * @param Response $response
      * @param array{class_namespace?: string, files_root_path?: string} $options
      */
-    public function __construct(Request $request, array $options)
+    public function __construct(Request $request, Response $response, array $options)
     {
 
         $this->request = $request;
-        $this->response = new Response();
+        $this->response = $response;
 
         // Unknown options are ignored
 
@@ -43,7 +52,7 @@ class Router
 
     }
 
-    const METHOD_ANY = 'ANY';
+    const string METHOD_ANY = 'ANY';
 
     protected string $host = '';
 
@@ -120,19 +129,19 @@ class Router
      * Compiled segment kinds
      */
 
-    private const SEG_STATIC = 0;
-    private const SEG_ALPHA = 1;
-    private const SEG_NUM = 2;
-    private const SEG_ALPHANUM = 3;
-    private const SEG_ANY = 4; // *
-    private const SEG_CATCH_ALL = 5; // **
-    private const SEG_OPTIONAL = 6; // ?
-    private const SEG_UUID = 7;
+    private const int SEG_STATIC = 0;
+    private const int SEG_ALPHA = 1;
+    private const int SEG_NUM = 2;
+    private const int SEG_ALPHANUM = 3;
+    private const int SEG_ANY = 4; // *
+    private const int SEG_CATCH_ALL = 5; // **
+    private const int SEG_OPTIONAL = 6; // ?
+    private const int SEG_UUID = 7;
 
     /**
      * Valid request methods, including "ANY", as keys.
      */
-    private const VALID_METHODS = [
+    private const array VALID_METHODS = [
         self::METHOD_ANY => true,
         Request::METHOD_CONNECT => true,
         Request::METHOD_DELETE => true,
@@ -391,7 +400,7 @@ class Router
     /**
      * Adds a fallback destination for given request method(s) when no route can be found.
      *
-     * The response will be sent with a 404 HTTP status code.
+     * A 404 HTTP status code is set when dispatching to the fallback.
      *
      * @param array<string>|string $methods Request method(s) for which this fallback is valid, or "ANY"
      * @param mixed $destination
@@ -440,12 +449,16 @@ class Router
      * @param array<string>|string $methods Request method(s) for which this redirect is valid, or "ANY"
      * @param string $path Request path
      * @param string $destination Can be an internal path or fully qualified URL
-     * @param int $status HTTP status code used with the redirect
+     * @param int $status HTTP status code used with the redirect: 301, 302, 303, 307 or 308
      * @return self
      * @throws RouteDefinitionException
      */
     public function addRedirect(array|string $methods, string $path, string $destination, int $status = 302): self
     {
+
+        if (!in_array($status, self::REDIRECT_STATUS_CODES, true)) {
+            throw new RouteDefinitionException('Unable to add redirect: invalid status code (' . $status . ')');
+        }
 
         $redirect = [
             'destination' => $destination,
@@ -1028,7 +1041,7 @@ class Router
         }
 
         if ($resolve['type'] === 'fallback') { // Status is irrelevant for routes
-            http_response_code($resolve['status']);
+            $this->setFallbackStatus($resolve['status']);
         }
 
         return $this->dispatchTo($resolve['destination'], $resolve['params']);
@@ -1238,7 +1251,7 @@ class Router
 
     /**
      * Dispatches to fallback for current request method, or throws exception.
-     * A 404 HTTP status code is set.
+     * A 404 HTTP status code is set on the response, and sent natively.
      *
      * Fallback-specific parameters defined using the "addFallback" method will overwrite these parameters of the same
      * key, as with resolve and dispatch.
@@ -1258,7 +1271,7 @@ class Router
 
         }
 
-        http_response_code(404);
+        $this->setFallbackStatus(404);
 
         $fallback['params'] = array_merge($params, $fallback['params']);
 
@@ -1269,12 +1282,36 @@ class Router
     }
 
     /**
-     * Sends a redirect response to a given URL using a given 3xx status code.
+     * Sets the HTTP status code of a fallback response.
      *
+     * The status code is set on the response, and sent natively so destinations which output directly,
+     * without sending the response, also use it.
+     *
+     * @param int $status
+     * @return void
+     * @throws DispatchException
+     */
+    private function setFallbackStatus(int $status): void
+    {
+
+        try {
+            $this->response->setStatusCode($status);
+        } catch (InvalidStatusCodeException $e) {
+            throw new DispatchException('Unable to dispatch: invalid status code (' . $status . ')', 0, $e);
+        }
+
+        http_response_code($status);
+
+    }
+
+    /**
+     * Sends a redirect response to a given URL using a given status code.
+     *
+     * Headers already set on the response, such as cookies, are sent with the redirect. Any body is not sent.
      * Script execution is not stopped after the response is sent.
      *
      * @param string $url Fully qualified URL
-     * @param int $status HTTP 3xx status code to return
+     * @param int $status HTTP status code to return: 301, 302, 303, 307 or 308
      * @return void
      * @throws DispatchException
      */
@@ -1285,25 +1322,18 @@ class Router
             throw new DispatchException('Unable to redirect: cannot redirect to self (' . $url . ')');
         }
 
-        if ($status < 300 || $status > 399) {
+        if (!in_array($status, self::REDIRECT_STATUS_CODES, true)) {
             throw new DispatchException('Unable to redirect: invalid status code (' . $status . ')');
         }
 
-        /*
-         * The status code is set here, as Response::redirect does not send it,
-         * and stops script execution.
-         */
-
         try {
-
-            $this->response->reset()->setStatusCode($status)->setHeaders([
-                'Location' => $url
-            ])->send();
-
+            $this->response->redirect($url, $status);
         } catch (InvalidStatusCodeException $e) {
-
             throw new DispatchException('Unable to redirect: invalid status code (' . $status . ')', 0, $e);
-
+        } catch (InvalidHeaderException $e) {
+            throw new DispatchException('Unable to redirect: invalid header (' . $url . ')', 0, $e);
+        } catch (HeadersSentException|ResponseSentException $e) {
+            throw new DispatchException('Unable to redirect: response already sent', 0, $e);
         }
 
     }

@@ -30,7 +30,7 @@
     "php": "^8.4",
     "ext-ctype": "*",
     "bayfrontmedia/php-http-request": "^4.0",
-    "bayfrontmedia/php-http-response": "^2.0"
+    "bayfrontmedia/php-http-response": "^3.0"
   },
   "require-dev": {
     "phpstan/phpstan": "^2.0",

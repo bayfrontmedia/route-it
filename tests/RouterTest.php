@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace Bayfront\RouteIt\Tests;
 
 use Bayfront\HttpRequest\Request;
+use Bayfront\HttpResponse\Response;
+use Bayfront\HttpResponse\Exceptions\HeadersSentException;
+use Bayfront\HttpResponse\Exceptions\ResponseSentException;
 use Bayfront\RouteIt\DispatchException;
 use Bayfront\RouteIt\RouteDefinitionException;
 use Bayfront\RouteIt\RouteItException;
 use Bayfront\RouteIt\Router;
+use Bayfront\RouteIt\Tests\Fixtures\RecordingEmitter;
 use Bayfront\RouteIt\Tests\Fixtures\RequiresArguments;
 use Bayfront\RouteIt\Tests\Fixtures\TestController;
 use Closure;
-use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 
 class RouterTest extends TestCase
@@ -24,9 +27,10 @@ class RouterTest extends TestCase
      * @param string $host
      * @param array{class_namespace?: string, files_root_path?: string} $options
      * @param array<string, mixed> $server
+     * @param Response|null $response (Defaults to a response using a RecordingEmitter)
      * @return Router
      */
-    private function router(string $uri = '/', string $method = 'GET', string $host = 'example.com', array $options = [], array $server = []): Router
+    private function router(string $uri = '/', string $method = 'GET', string $host = 'example.com', array $options = [], array $server = [], ?Response $response = null): Router
     {
 
         $query_string = (string)parse_url($uri, PHP_URL_QUERY);
@@ -47,7 +51,7 @@ class RouterTest extends TestCase
             headers: null
         );
 
-        return (new Router($request, $options))->setHost('example.com');
+        return (new Router($request, $response ?? new Response(new RecordingEmitter()), $options))->setHost('example.com');
 
     }
 
@@ -716,10 +720,38 @@ class RouterTest extends TestCase
 
     }
 
-    #[RunInSeparateProcess]
     public function testDispatchRedirectReturnsTrue(): void
     {
-        $this->assertTrue($this->router('/old')->addRedirect('GET', '/old', '/new')->dispatch());
+
+        $emitter = new RecordingEmitter();
+        $router = $this->router('/old', response: new Response($emitter))->addRedirect('GET', '/old', '/new', 301);
+
+        $this->assertTrue($router->dispatch());
+        $this->assertSame(301, $emitter->status);
+        $this->assertSame(['Location: http://example.com/new'], $emitter->headers);
+
+    }
+
+    public function testDispatchFallbackSetsResponseStatus(): void
+    {
+
+        $response = new Response(new RecordingEmitter());
+
+        $this->router('/missing', response: $response)->addFallback('ANY', $this->echoParams())->dispatch();
+
+        $this->assertSame(404, $response->getStatusCode());
+
+    }
+
+    public function testDispatchToFallbackSetsResponseStatus(): void
+    {
+
+        $response = new Response(new RecordingEmitter());
+
+        $this->router('/a', response: $response)->get('/a', 'A')->addFallback('ANY', $this->echoParams())->dispatchToFallback();
+
+        $this->assertSame(404, $response->getStatusCode());
+
     }
 
     public function testDispatchToFallback(): void
@@ -877,12 +909,56 @@ class RouterTest extends TestCase
      * Redirecting
      */
 
+    public function testRedirectSendsStatusAndLocation(): void
+    {
+
+        $emitter = new RecordingEmitter();
+
+        $this->router(response: new Response($emitter))->redirect('https://elsewhere.com', 307);
+
+        $this->assertSame(307, $emitter->status);
+        $this->assertSame(['Location: https://elsewhere.com'], $emitter->headers);
+        $this->assertSame('', $emitter->body);
+
+    }
+
+    public function testRedirectKeepsHeadersSetOnResponse(): void
+    {
+
+        $emitter = new RecordingEmitter();
+        $response = (new Response($emitter))->setHeaders(['Set-Cookie' => 'session=abc'])->setBody('Ignored');
+
+        $this->router(response: $response)->redirect('https://elsewhere.com');
+
+        $this->assertSame(302, $emitter->status);
+        $this->assertSame(['Set-Cookie: session=abc', 'Location: https://elsewhere.com'], $emitter->headers);
+        $this->assertSame('', $emitter->body);
+
+    }
+
     public function testRedirectWithInvalidStatusThrows(): void
     {
 
-        $this->expectException(DispatchException::class);
+        foreach ([200, 300, 304, 305, 306, 400] as $status) {
 
-        $this->router()->redirect('https://elsewhere.com', 200);
+            try {
+                $this->router()->redirect('https://elsewhere.com', $status);
+                $this->fail('Expected DispatchException for status ' . $status);
+            } catch (DispatchException $e) {
+                $this->assertSame('Unable to redirect: invalid status code (' . $status . ')', $e->getMessage());
+            }
+
+        }
+
+    }
+
+    public function testAddRedirectWithInvalidStatusThrows(): void
+    {
+
+        $this->expectException(RouteDefinitionException::class);
+        $this->expectExceptionMessage('Unable to add redirect: invalid status code (304)');
+
+        $this->router()->addRedirect('GET', '/old', '/new', 304);
 
     }
 
@@ -892,6 +968,47 @@ class RouterTest extends TestCase
         $this->expectException(DispatchException::class);
 
         $this->router('/a')->redirect('http://example.com/a');
+
+    }
+
+    public function testRedirectWithInvalidHeaderValueThrows(): void
+    {
+
+        $this->expectException(DispatchException::class);
+        $this->expectExceptionMessage('Unable to redirect: invalid header');
+
+        $this->router()->redirect("https://elsewhere.com\r\nSet-Cookie: injected=1");
+
+    }
+
+    public function testRedirectWhenResponseAlreadySentThrows(): void
+    {
+
+        $router = $this->router();
+        $router->redirect('https://elsewhere.com');
+
+        try {
+            $router->redirect('https://elsewhere.com/again');
+            $this->fail('Expected DispatchException');
+        } catch (DispatchException $e) {
+            $this->assertSame('Unable to redirect: response already sent', $e->getMessage());
+            $this->assertInstanceOf(ResponseSentException::class, $e->getPrevious());
+        }
+
+    }
+
+    public function testRedirectWhenHeadersAlreadySentThrows(): void
+    {
+
+        $router = $this->router(response: new Response(new RecordingEmitter('index.php:1')));
+
+        try {
+            $router->redirect('https://elsewhere.com');
+            $this->fail('Expected DispatchException');
+        } catch (DispatchException $e) {
+            $this->assertSame('Unable to redirect: response already sent', $e->getMessage());
+            $this->assertInstanceOf(HeadersSentException::class, $e->getPrevious());
+        }
 
     }
 
