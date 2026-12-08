@@ -53,6 +53,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Class:method` destinations only pass valid class and method names to the autoloader.
   A `DispatchException` is thrown instead of an `Error` for non-public methods, and classes which
   cannot be instantiated without arguments
+- **Note:** A `Class:method` destination for a non-public method of a class which defines `__call`
+  was previously dispatched to `__call`. A `DispatchException` is now thrown instead
 - `DispatchException` messages no longer include the absolute path of a missing file
 
 ## [3.2.0] - 2026.11.30
