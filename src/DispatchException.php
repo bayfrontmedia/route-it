@@ -9,9 +9,7 @@
 
 namespace Bayfront\RouteIt;
 
-use Exception;
-
-class DispatchException extends Exception
+class DispatchException extends RouteItException
 {
 
 }
