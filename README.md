@@ -6,6 +6,7 @@ A fast, flexible router which can be used to quickly build RESTful web apps.
 - [Author](#author)
 - [Requirements](#requirements)
 - [Installation](#installation)
+- [Tests](#tests)
 - [Usage](#usage)
 
 ## License
@@ -21,13 +22,21 @@ This project is open source and available under the [MIT License](LICENSE).
 
 ## Requirements
 
-* PHP `^8.0` (Tested up to `8.4`)
+* PHP `^8.0` (Tested up to `8.5`)
 * ctype PHP extension
 
 ## Installation
 
-```
+```shell
 composer require bayfrontmedia/route-it
+```
+
+## Tests
+
+```shell
+composer install
+composer test
+composer analyse
 ```
 
 ## Usage
@@ -36,7 +45,7 @@ composer require bayfrontmedia/route-it
 
 Default options:
 
-```
+```php
 use Bayfront\RouteIt\Router;
 
 $options = [
@@ -53,28 +62,31 @@ $router = new Router($options);
 
 ### Force lowercase
 
-When `force_lowercase_url` is enabled in the `$options` array, all incoming requests which contain uppercase characters will be redirected via a 301 redirect to their lowercase counterpart.
+When `force_lowercase_url` is enabled in the `$options` array, all incoming requests which contain 
+uppercase characters will be redirected via a 301 redirect to their lowercase counterpart.
 Query parameters will not be affected.
 
 ### Automapping
 
-When automapping is enabled, Route It will automatically attempt to dispatch the incoming request in the form of `class/method/optional-parameter` without having to define each individual route.
+When automapping is enabled, Route It will automatically attempt to dispatch the incoming request
+in the form of `class/method/optional-parameter` without having to define each individual route.
 
-The incoming request must match the automapping route prefix, and classes must exist in the automapping namespace as defined in the `$options` array.
+The incoming request must match the automapping route prefix, 
+and classes must exist in the automapping namespace as defined in the `$options` array.
 
 For example:
 
- ```
- use Bayfront\RouteIt\Router;
- 
- $options = [
-     'automapping_enabled' => true,
-     'automapping_namespace' => 'App\\Pages',
-     'automapping_route_prefix' => '/app'
- ];
- 
- $router = new Router($options);
- ```
+```php
+use Bayfront\RouteIt\Router;
+
+$options = [
+    'automapping_enabled' => true,
+    'automapping_namespace' => 'App\\Pages',
+    'automapping_route_prefix' => '/app'
+];
+
+$router = new Router($options);
+```
 
 Using the above example, incoming requests would be automapped like so:
 
@@ -85,6 +97,10 @@ Using the above example, incoming requests would be automapped like so:
 | `/app/customers/edit`   | App\Pages\Customers | edit   |               |
 | `/app/customers/edit/5` | App\Pages\Customers | edit   | `['id' => 5]` |
 
+Since the class and method are taken from the request, only public, non-magic methods (not beginning with `__`) 
+of classes which can be instantiated without arguments are automapped.
+Class and method names must be valid PHP names.
+
 Understandably, automapping does not provide a solution for every scenario, in which case, routes can be added.
 
 ### Named routes
@@ -92,7 +108,8 @@ Understandably, automapping does not provide a solution for every scenario, in w
 Named routes are helpful when using hyperlinks in controllers, views or templates.
 By referencing a named route instead of a specific URL, the hyperlink will stay up-to-date with your defined routes.
 
-When dispatching a request using the [dispatch](#dispatch) , [dispatchTo](#dispatchto), or [dispatchToFallback](#dispatchtofallback) methods,
+When dispatching a request using the [dispatch](#dispatch) , [dispatchTo](#dispatchto), 
+or [dispatchToFallback](#dispatchtofallback) methods,
 Route It will automatically insert an array of all named routes to the destination as a parameter with the key of `routes`,
 unless otherwise specified.
 
@@ -100,7 +117,9 @@ See documentation for these methods for more information.
 
 ### Wildcards
 
-Wildcards can be used when defining a route in order to dynamically define a path, and send its value to the destination as a parameter. The syntax is `{type:name}`, where `type` is the wildcard type, and `name` is the name of the parameter which is to be passed to the destination.
+Wildcards can be used when defining a route in order to dynamically define a path, and send its value to the 
+destination as a parameter. The syntax is `{type:name}`, where `type` is the wildcard type, 
+and `name` is the name of the parameter which is to be passed to the destination.
 
 Wildcards include:
 
@@ -108,6 +127,7 @@ Wildcards include:
 - `alpha`: Any alphabetic characters in this segment of the request (see [ctype_alpha](https://www.php.net/manual/en/function.ctype-alpha.php))
 - `num`: Any numeric characters in this segment of the request (see [ctype_digit](https://www.php.net/manual/en/function.ctype-digit.php))
 - `alphanum`: Any alphanumeric characters in this segment of the request (see [ctype_alnum](https://www.php.net/manual/en/function.ctype-alnum.php))
+- `uuid`: A UUID in this segment of the request (8-4-4-4-12 hexadecimal characters, any version)
 - `**`: Everything else that may exist on the request path (catch-all)
 - `?`: Optionally existing in this segment of the request (can only be used at the last segment)
 
@@ -165,7 +185,7 @@ Sets the hostname for defined routes.
 
 **Example:**
 
-```
+```php
 $router->setHost('example.com');
 
 $router->addRoute('GET', '/login', function () {
@@ -232,7 +252,7 @@ should not be used to restrict access to routes.
 
 **Example:**
 
-```
+```php
 $router->setHost('api.example.com')
     ->addHostAlias([
         '127.0.0.1',
@@ -280,7 +300,7 @@ Sets the route prefix for defined routes.
 
 **Example:**
 
-```
+```php
 $router->setHost('example.com')->setRoutePrefix('app');
 
 $router->addRoute('GET', '/login', function () {
@@ -327,7 +347,7 @@ The response will be sent with a `404` HTTP status code.
 
 **Example:**
 
-```
+```php
 $router->addFallback('ANY', function () {
     echo '404 page not found';
 });
@@ -372,7 +392,7 @@ Adds a redirect. Wildcards can be used in the path.
 
 **Example:**
 
-```
+```php
 // Internal temporary redirect (will not redirect to self)
 
 $router->addRedirect('ANY', '{**:path}', '/under-construction', 302);
@@ -430,7 +450,7 @@ Named route names must be unique, as names which already exist are overwritten.
 
 **Example:**
 
-```
+```php
 $router
 
     // Callable
@@ -497,7 +517,8 @@ Equivalent of calling `addRoute('ANY'...)`
 - `$params = []` (array): Parameters to pass to the destination
 - `$name = NULL` (string|null): An optional name to assign to this route
 
-**NOTE:** Names should not be assigned to routes which include wildcards in the path. Named routes are only intended to define specific URL's.
+**NOTE:** Names should not be assigned to routes which include wildcards in the path. 
+Named routes are only intended to define specific URL's.
 
 **Returns:**
 
@@ -505,7 +526,7 @@ Equivalent of calling `addRoute('ANY'...)`
 
 **Example:**
 
-```
+```php
 $router->any('/customers', 'Controller:anyMethod');
 ```
 
@@ -526,7 +547,8 @@ Equivalent of calling `addRoute('CONNECT'...)`
 - `$params = []` (array): Parameters to pass to the destination
 - `$name = NULL` (string|null): An optional name to assign to this route
 
-**NOTE:** Names should not be assigned to routes which include wildcards in the path. Named routes are only intended to define specific URL's.
+**NOTE:** Names should not be assigned to routes which include wildcards in the path. 
+Named routes are only intended to define specific URL's.
 
 **Returns:**
 
@@ -534,7 +556,7 @@ Equivalent of calling `addRoute('CONNECT'...)`
 
 **Example:**
 
-```
+```php
 $router->connect('/customers', 'Controller:connectMethod');
 ```
 
@@ -555,7 +577,8 @@ Equivalent of calling `addRoute('DELETE'...)`
 - `$params = []` (array): Parameters to pass to the destination
 - `$name = NULL` (string|null): An optional name to assign to this route
 
-**NOTE:** Names should not be assigned to routes which include wildcards in the path. Named routes are only intended to define specific URL's.
+**NOTE:** Names should not be assigned to routes which include wildcards in the path. 
+Named routes are only intended to define specific URL's.
 
 **Returns:**
 
@@ -563,7 +586,7 @@ Equivalent of calling `addRoute('DELETE'...)`
 
 **Example:**
 
-```
+```php
 $router->delete('/customers', 'Controller:deleteMethod');
 ```
 
@@ -584,7 +607,8 @@ Equivalent of calling `addRoute('GET'...)`
 - `$params = []` (array): Parameters to pass to the destination
 - `$name = NULL` (string|null): An optional name to assign to this route
 
-**NOTE:** Names should not be assigned to routes which include wildcards in the path. Named routes are only intended to define specific URL's.
+**NOTE:** Names should not be assigned to routes which include wildcards in the path. 
+Named routes are only intended to define specific URL's.
 
 **Returns:**
 
@@ -592,7 +616,7 @@ Equivalent of calling `addRoute('GET'...)`
 
 **Example:**
 
-```
+```php
 $router->get('/customers', 'Controller:getMethod');
 ```
 
@@ -613,7 +637,8 @@ Equivalent of calling `addRoute('HEAD'...)`
 - `$params = []` (array): Parameters to pass to the destination
 - `$name = NULL` (string|null): An optional name to assign to this route
 
-**NOTE:** Names should not be assigned to routes which include wildcards in the path. Named routes are only intended to define specific URL's.
+**NOTE:** Names should not be assigned to routes which include wildcards in the path. 
+Named routes are only intended to define specific URL's.
 
 **Returns:**
 
@@ -621,7 +646,7 @@ Equivalent of calling `addRoute('HEAD'...)`
 
 **Example:**
 
-```
+```php
 $router->head('/customers', 'Controller:headMethod');
 ```
 
@@ -642,7 +667,8 @@ Equivalent of calling `addRoute('OPTIONS'...)`
 - `$params = []` (array): Parameters to pass to the destination
 - `$name = NULL` (string|null): An optional name to assign to this route
 
-**NOTE:** Names should not be assigned to routes which include wildcards in the path. Named routes are only intended to define specific URL's.
+**NOTE:** Names should not be assigned to routes which include wildcards in the path. 
+Named routes are only intended to define specific URL's.
 
 **Returns:**
 
@@ -650,7 +676,7 @@ Equivalent of calling `addRoute('OPTIONS'...)`
 
 **Example:**
 
-```
+```php
 $router->options('/customers', 'Controller:optionsMethod');
 ```
 
@@ -671,7 +697,8 @@ Equivalent of calling `addRoute('PATCH'...)`
 - `$params = []` (array): Parameters to pass to the destination
 - `$name = NULL` (string|null): An optional name to assign to this route
 
-**NOTE:** Names should not be assigned to routes which include wildcards in the path. Named routes are only intended to define specific URL's.
+**NOTE:** Names should not be assigned to routes which include wildcards in the path. 
+Named routes are only intended to define specific URL's.
 
 **Returns:**
 
@@ -679,7 +706,7 @@ Equivalent of calling `addRoute('PATCH'...)`
 
 **Example:**
 
-```
+```php
 $router->patch('/customers', 'Controller:patchMethod');
 ```
 
@@ -700,7 +727,8 @@ Equivalent of calling `addRoute('POST'...)`
 - `$params = []` (array): Parameters to pass to the destination
 - `$name = NULL` (string|null): An optional name to assign to this route
 
-**NOTE:** Names should not be assigned to routes which include wildcards in the path. Named routes are only intended to define specific URL's.
+**NOTE:** Names should not be assigned to routes which include wildcards in the path. 
+Named routes are only intended to define specific URL's.
 
 **Returns:**
 
@@ -708,7 +736,7 @@ Equivalent of calling `addRoute('POST'...)`
 
 **Example:**
 
-```
+```php
 $router->post('/customers', 'Controller:postMethod');
 ```
 
@@ -729,7 +757,8 @@ Equivalent of calling `addRoute('PUT'...)`
 - `$params = []` (array): Parameters to pass to the destination
 - `$name = NULL` (string|null): An optional name to assign to this route
 
-**NOTE:** Names should not be assigned to routes which include wildcards in the path. Named routes are only intended to define specific URL's.
+**NOTE:** Names should not be assigned to routes which include wildcards in the path. 
+Named routes are only intended to define specific URL's.
 
 **Returns:**
 
@@ -737,7 +766,7 @@ Equivalent of calling `addRoute('PUT'...)`
 
 **Example:**
 
-```
+```php
 $router->put('/customers', 'Controller:putMethod');
 ```
 
@@ -758,7 +787,8 @@ Equivalent of calling `addRoute('TRACE'...)`
 - `$params = []` (array): Parameters to pass to the destination
 - `$name = NULL` (string|null): An optional name to assign to this route
 
-**NOTE:** Names should not be assigned to routes which include wildcards in the path. Named routes are only intended to define specific URL's.
+**NOTE:** Names should not be assigned to routes which include wildcards in the path. 
+Named routes are only intended to define specific URL's.
 
 **Returns:**
 
@@ -766,7 +796,7 @@ Equivalent of calling `addRoute('TRACE'...)`
 
 **Example:**
 
-```
+```php
 $router->trace('/customers', 'Controller:traceMethod');
 ```
 
@@ -807,8 +837,8 @@ This is helpful when wanting to reference a URL that is not defined as a route.
 
 **Example:**
 
-```
-$router->setHost('example.com')->setPrefix('app');
+```php
+$router->setHost('example.com')->setRoutePrefix('app');
 
 $router->addNamedRoute('/assets/css', 'css');
 
@@ -899,6 +929,9 @@ Resolves and dispatches the incoming HTTP request.
 
 Destination-specific parameters will overwrite global parameters of the same key.
 
+**NOTE:** If the request resolves to a redirect, the redirect response is sent and script execution is stopped,
+so nothing after this method runs.
+
 **Parameters:**
 
 - `$params = []` (array): Global parameters to pass to all destinations 
@@ -913,7 +946,7 @@ Destination-specific parameters will overwrite global parameters of the same key
 
 **Example:**
 
-```
+```php
 use Bayfront\RouteIt\DispatchException;
 use Bayfront\RouteIt\Router;
 
@@ -947,6 +980,12 @@ Dispatches to a specific destination.
 
 Destinations can be a callable function, a named route, a file, or a `$class->method()`.
 
+- Named routes must have a destination. Named routes added using [addNamedRoute](#addnamedroute) cannot be dispatched to.
+- Files are prefixed with `@`, and are relative to the `files_root_path` option.
+- Class methods are defined as `Class:method`, and must be a public method of a class which can be instantiated without arguments.
+
+A `DispatchException` is thrown if the destination is invalid, including when named routes refer to each other in a loop.
+
 **Parameters:**
 
 - `$destination` (mixed)
@@ -962,7 +1001,7 @@ Destinations can be a callable function, a named route, a file, or a `$class->me
 
 **Example:**
 
-```
+```php
 try {
 
     $router->dispatchTo('TestClass:index');
@@ -994,7 +1033,7 @@ Fallback-specific parameters defined using the `addFallback` method will overwri
 
 **Example:**
 
-```
+```php
 try {
 
     $router->dispatchToFallback();
@@ -1009,6 +1048,8 @@ try {
 **Description:**
 
 Redirects to a given URL using a given status code.
+
+**NOTE:** The redirect response is sent and script execution is stopped, so nothing after this method runs.
 
 **Parameters:**
 
@@ -1025,7 +1066,7 @@ Redirects to a given URL using a given status code.
 
 **Example:**
 
-```
+```php
 try {
 
     $router->redirect('https://www.example.com);
