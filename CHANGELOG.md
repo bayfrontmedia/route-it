@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `bayfrontmedia/php-http-request` to `^3.2`
   - `bayfrontmedia/php-http-response` to `^2.1`
 - Removed direct dependency `bayfrontmedia/php-array-helpers`
+- Performance improvement: the request protocol is read from the request parts cached by
+  `Request::getRequestParts`, making `getNamedRoute`, `getNamedRoutes` and `addRedirect` faster
 - The array returned by `resolve` for a fallback has the same key order as for a route and redirect
 - Only scalar and `Stringable` parameter values replace wildcards in named routes,
   instead of throwing a `TypeError` for other values

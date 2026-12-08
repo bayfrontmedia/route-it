@@ -151,13 +151,15 @@ class Router
     /**
      * Returns the protocol of the current request.
      *
-     * Equivalent to Request::getRequest(Request::PART_PROTOCOL), without building the entire request array.
+     * Uses the request parts cached by Request::getRequestParts, which are only rebuilt
+     * when the server values they depend on change. This is faster than Request::isHttps,
+     * which reads each server value on every call.
      *
      * @return string
      */
     protected function _getProtocol(): string
     {
-        return Request::isHttps() ? 'https://' : 'http://';
+        return Request::getRequestParts()[Request::PART_PROTOCOL];
     }
 
     /**

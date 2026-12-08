@@ -514,6 +514,48 @@ class RouterTest extends TestCase
 
     }
 
+    public function testNamedRoutesUseCurrentProtocol(): void
+    {
+
+        $router = $this->router()->get('/a', 'A', [], 'name');
+
+        // The protocol changes between calls (e.g. a long-running process), so the cached URLs must be rebuilt
+
+        $urls = ['http' => $router->getNamedRoute('name')];
+
+        $_SERVER['HTTPS'] = 'on';
+
+        $urls['https'] = $router->getNamedRoute('name');
+
+        $_SERVER['HTTPS'] = 'off';
+        $_SERVER['HTTP_X_FORWARDED_PROTO'] = 'https';
+
+        $urls['forwarded'] = $router->getNamedRoute('name');
+
+        unset($_SERVER['HTTPS'], $_SERVER['HTTP_X_FORWARDED_PROTO']);
+
+        $urls['http again'] = $router->getNamedRoute('name');
+
+        $this->assertSame([
+            'http' => 'http://example.com/a',
+            'https' => 'https://example.com/a',
+            'forwarded' => 'https://example.com/a',
+            'http again' => 'http://example.com/a'
+        ], $urls);
+
+    }
+
+    public function testInternalRedirectUsesCurrentProtocol(): void
+    {
+
+        $_SERVER['HTTPS'] = 'on';
+
+        $router = (new Router([]))->setHost('example.com')->addRedirect('GET', '/old', '/new');
+
+        $this->assertSame('https://example.com/new', $router->getRedirects()['GET']['example.com']['/old']['destination']);
+
+    }
+
     public function testNamedRouteWildcardsUseOnlyScalarAndStringableValues(): void
     {
 
